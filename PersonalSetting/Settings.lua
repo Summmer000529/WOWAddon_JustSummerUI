@@ -82,6 +82,7 @@ checkbox:SetScript("OnClick", function(self)
 end)
 main:SetScript("OnShow", function() checkbox:SetChecked(PersonalSettingDB.hideActivityButton) end)
 
+addon.MythicPlus.SetupPreview(createPage("地下城"))
 selectPage(main)
 
 SLASH_PERSONALSETTING1 = "/pset"

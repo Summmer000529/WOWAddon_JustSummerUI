@@ -1,0 +1,325 @@
+local _, addon = ...
+local MythicPlus = {}
+addon.MythicPlus = MythicPlus
+
+local gold = { 1, 0.82, 0.3 }
+local skull = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
+local maskPath = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local journalSheet = "Interface\\EncounterJournal\\UI-EncounterJournalTextures"
+local contentWidth = 208
+
+local function text(parent, size, point, x, y, color)
+    local label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local font = label:GetFont()
+    label:SetFont(font, size, "OUTLINE")
+    label:SetPoint(point, x, y)
+    if color then label:SetTextColor(unpack(color)) end
+    return label
+end
+
+local function rect(parent, width, height, point, x, y, r, g, b)
+    local texture = parent:CreateTexture(nil, "ARTWORK")
+    texture:SetSize(width, height)
+    texture:SetPoint(point, x, y)
+    texture:SetColorTexture(r, g, b, 1)
+    return texture
+end
+
+local function icon(parent, size, point, x, y, file)
+    local texture = parent:CreateTexture(nil, "OVERLAY")
+    texture:SetSize(size, size)
+    texture:SetPoint(point, x, y)
+    texture:SetTexture(file)
+    return texture
+end
+
+-- Preserve both sets of corner scrolls. Only stretch the timer's middle band.
+local function decorateFrame(panel)
+    local atlas = C_Texture.GetAtlasInfo("ChallengeMode-Timer")
+    local file = atlas and (atlas.file or atlas.filename)
+    if not file then
+        panel:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        panel:SetBackdropColor(0.035, 0.05, 0.08, 0.96)
+        panel:SetBackdropBorderColor(1, 0.78, 0.34)
+        return
+    end
+
+    local surface = panel:CreateTexture(nil, "BACKGROUND")
+    surface:SetPoint("TOPLEFT", 8, -8)
+    surface:SetPoint("BOTTOMRIGHT", -8, 8)
+    surface:SetColorTexture(0.035, 0.05, 0.08, 0.96)
+    local span = atlas.bottomTexCoord - atlas.topTexCoord
+    local function slice(offset, height, top, bottom)
+        local part = panel:CreateTexture(nil, "BORDER")
+        part:SetPoint("TOP", 0, -offset)
+        part:SetSize(panel:GetWidth(), height)
+        part:SetTexture(file)
+        part:SetTexCoord(atlas.leftTexCoord, atlas.rightTexCoord,
+            atlas.topTexCoord + span * top, atlas.topTexCoord + span * bottom)
+    end
+    local cap = math.floor(panel:GetWidth() * atlas.height / atlas.width * 0.4)
+    slice(0, cap, 0, 0.4)
+    slice(cap, panel:GetHeight() - 2 * cap, 0.4, 0.6)
+    slice(panel:GetHeight() - cap, cap, 0.6, 1)
+end
+
+local function divider(panel, y, ornate)
+    local atlas = ornate and "ChallengeMode-RankLineDivider" or "ChallengeMode-ThinDivider"
+    if not C_Texture.GetAtlasInfo(atlas) then
+        rect(panel, contentWidth, 1, "TOP", 0, -y, 0.54, 0.4, 0.16)
+        return
+    end
+    local line = panel:CreateTexture(nil, "ARTWORK")
+    line:SetAtlas(atlas)
+    line:SetSize(contentWidth, ornate and 9 or 3)
+    line:SetPoint("CENTER", panel, "TOP", 0, -y)
+end
+
+local function bar(parent, y)
+    local track = CreateFrame("StatusBar", nil, parent)
+    track:SetSize(contentWidth, 6)
+    track:SetPoint("TOP", 0, y)
+    track:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    track:SetMinMaxValues(0, 1)
+    local background = track:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints()
+    background:SetColorTexture(0.13, 0.15, 0.17, 1)
+    return track
+end
+
+local function circle(parent, texture)
+    local mask = parent:CreateMaskTexture()
+    mask:SetAllPoints(texture)
+    mask:SetTexture(maskPath, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    texture:AddMaskTexture(mask)
+end
+
+local function bossPortrait(parent)
+    local slot = CreateFrame("Frame", nil, parent)
+    slot:SetSize(46, 45)
+    slot.portrait = slot:CreateTexture(nil, "ARTWORK")
+    slot.portrait:SetSize(33, 33)
+    slot.portrait:SetPoint("CENTER")
+    circle(slot, slot.portrait)
+    -- EncounterJournalPinTemplate uses a 50 x 49 rim over a 36 x 36 portrait.
+    local function mapRing(layer, left, right, top, bottom)
+        local ring = slot:CreateTexture(nil, "OVERLAY", nil, layer)
+        ring:SetAllPoints()
+        ring:SetTexture(journalSheet)
+        ring:SetTexCoord(left, right, top, bottom)
+        return ring
+    end
+    mapRing(1, 0.84960938, 0.97070313, 0.42871094, 0.48828125)
+    local highlight = mapRing(2, 0.68945313, 0.81054688, 0.33300781, 0.39257813)
+    highlight:SetBlendMode("ADD")
+    highlight:Hide()
+    slot.skull = icon(slot, 15, "BOTTOM", 0, 0, skull)
+    slot.skull:SetDrawLayer("OVERLAY", 3)
+    slot:EnableMouse(true)
+    slot:SetScript("OnEnter", function(self)
+        highlight:Show()
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.boss.name)
+        GameTooltip:AddLine(self.boss.defeated and "已击杀" or "未击杀", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    slot:SetScript("OnLeave", function()
+        highlight:Hide()
+        GameTooltip:Hide()
+    end)
+    return slot
+end
+
+local function showBosses(panel, bosses)
+    local slots = panel.bossSlots
+    local spacing = math.min(52, contentWidth / math.max(1, #bosses))
+    local scale = math.min(1, spacing / 46)
+    for i, boss in ipairs(bosses) do
+        local slot = slots[i] or bossPortrait(panel)
+        slots[i] = slot
+        slot:ClearAllPoints()
+        slot:SetScale(scale)
+        slot:SetPoint("CENTER", panel, "BOTTOM", (i - (#bosses + 1) / 2) * spacing / scale, 31 / scale)
+        if slot.boss ~= boss then
+            slot.boss = boss
+            if boss.display and SetPortraitTextureFromCreatureDisplayID then
+                SetPortraitTextureFromCreatureDisplayID(slot.portrait, boss.display)
+            else
+                slot.portrait:SetTexture(boss.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+            end
+        end
+        slot.portrait:SetDesaturated(boss.defeated)
+        local shade = boss.defeated and 0.7 or 1
+        slot.portrait:SetVertexColor(shade, shade, shade)
+        slot.skull:SetShown(boss.defeated)
+        slot:Show()
+    end
+    for i = #bosses + 1, #slots do slots[i]:Hide() end
+end
+
+local function affixSlot(panel, index)
+    local slot = CreateFrame("Frame", nil, panel)
+    slot:SetSize(17, 17)
+    slot:SetPoint("TOPRIGHT", -73 - (index - 1) * 23, -34)
+    slot.icon = slot:CreateTexture(nil, "ARTWORK")
+    slot.icon:SetAllPoints()
+    if C_Texture.GetAtlasInfo("ChallengeMode-AffixRing-Sm") then
+        circle(slot, slot.icon)
+        local ring = slot:CreateTexture(nil, "OVERLAY")
+        ring:SetAtlas("ChallengeMode-AffixRing-Sm")
+        ring:SetSize(23, 23)
+        ring:SetPoint("CENTER")
+    end
+    slot:EnableMouse(true)
+    slot:SetScript("OnEnter", function(self)
+        if not self.name then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.name)
+        if self.description then GameTooltip:AddLine(self.description, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    slot:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return slot
+end
+
+function MythicPlus.SetDungeon(panel, name, level, affixes)
+    panel.title:SetText(name)
+    panel.level:SetText("+" .. level)
+    for i = 1, #affixes do
+        local affix = affixes[#affixes - i + 1]
+        local slot = panel.affixes[i] or affixSlot(panel, i)
+        panel.affixes[i] = slot
+        slot.name, slot.description = affix.name, affix.description
+        slot.icon:SetTexture(affix.icon)
+        slot:Show()
+    end
+    for i = #affixes + 1, #panel.affixes do panel.affixes[i]:Hide() end
+end
+
+function MythicPlus.SetDeaths(panel, count, lost)
+    panel.deathInfo:SetShown(count ~= nil)
+    if count then
+        panel.deathInfo.count:SetText(count)
+        panel.deathInfo.lost = lost
+    end
+end
+
+function MythicPlus.SetForces(panel, percent, integerOnly)
+    local fmt = integerOnly and "%.0f%%" or "%.2f%%"
+    panel.percent:SetText(percent and string.format(fmt, percent) or "--%")
+    panel.forces:SetValue((percent or 0) / 100)
+end
+
+function MythicPlus.AnchorPanel(panel, scale)
+    panel:ClearAllPoints()
+    panel:SetScale(scale)
+    panel:SetClampedToScreen(true)
+    if ObjectiveTrackerFrame then
+        panel:SetPoint("TOPRIGHT", ObjectiveTrackerFrame, "TOPLEFT", -8, 0)
+    else
+        panel:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -300, -200)
+    end
+end
+
+local function createShell(parent, height)
+    local panel = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    panel:SetSize(250, height)
+    decorateFrame(panel)
+    divider(panel, 29, true)
+    panel.bossSlots = {}
+    panel.title = text(panel, 15, "TOP", 0, -11, gold)
+    panel.title:SetWidth(contentWidth)
+    panel.title:SetMaxLines(1)
+    return panel
+end
+
+function MythicPlus.CreateDungeonPanel(parent)
+    local panel = createShell(parent, 124)
+    panel.difficulty = text(panel, 15, "TOPLEFT", 21, -36, gold)
+    panel.progress = text(panel, 15, "TOPRIGHT", -21, -36)
+    panel.bar = bar(panel, -57)
+    panel.bar:SetStatusBarColor(0.19, 0.78, 0.51)
+    panel.objective = text(panel, 13, "BOTTOM", 0, 20)
+    panel.objective:SetWidth(contentWidth)
+    panel.objective:SetMaxLines(2)
+    return panel
+end
+
+function MythicPlus.ShowDungeon(panel, name, difficulty, bosses, done, total, objective)
+    panel.title:SetText(name)
+    panel.difficulty:SetText(difficulty)
+    local label = #bosses > 0 and "首领" or "目标"
+    panel.progress:SetText(total > 0 and string.format("%s %d/%d", label, done, total) or "")
+    panel.bar:SetShown(total > 0)
+    panel.bar:SetValue(total > 0 and done / total or 0)
+    panel.objective:SetText(objective or "")
+    showBosses(panel, bosses)
+end
+
+function MythicPlus.CreatePanel(parent, bosses)
+    local panel = createShell(parent, bosses and 170 or 126)
+    divider(panel, 55, false)
+    panel.level = text(panel, 18, "TOPLEFT", 21, -33, gold)
+    panel.affixes = {}
+    local deaths = CreateFrame("Frame", nil, panel)
+    panel.deathInfo = deaths
+    deaths:SetSize(44, 18)
+    deaths:SetPoint("TOPRIGHT", -21, -33)
+    deaths.count = text(deaths, 14, "RIGHT", 0, 0)
+    icon(deaths, 17, "LEFT", 4, 0, skull)
+    rect(deaths, 1, 16, "LEFT", 0, 0, 0.54, 0.4, 0.16)
+    deaths:EnableMouse(true)
+    deaths:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("死亡次数")
+        if self.lost then GameTooltip:AddLine("累计损失时间：" .. self.lost .. " 秒", 1, 1, 1) end
+        GameTooltip:Show()
+    end)
+    deaths:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    panel.time = text(panel, 21, "TOPLEFT", 21, -57)
+    panel.percent = text(panel, 21, "TOPRIGHT", -21, -57)
+    panel.timer = bar(panel, -92)
+    -- The bar drains from the right. Mark the remaining fraction, not elapsed time.
+    for i, label in ipairs({ "+2", "+3" }) do
+        local x = panel.timer:GetWidth() * i / 5
+        local tick = rect(panel.timer, 1, 10, "LEFT", x, 0, unpack(gold))
+        tick:SetDrawLayer("OVERLAY")
+        text(panel.timer, 11, "BOTTOM", x - panel.timer:GetWidth() / 2, 2, gold):SetText(label)
+    end
+    panel.forces = bar(panel, -104)
+    panel.forces:SetStatusBarColor(0.19, 0.78, 0.51)
+    if bosses and #bosses > 0 then
+        divider(panel, 116, true)
+        showBosses(panel, bosses)
+    end
+    return panel
+end
+
+function MythicPlus.SetTime(panel, remaining, limit)
+    if remaining == nil then
+        panel.time:SetText("--:--")
+        panel.time:SetTextColor(1, 1, 1)
+        panel.timer:SetValue(0)
+        return
+    end
+    local seconds = math.abs(remaining)
+    local prefix = remaining < 0 and "+" or ""
+    panel.time:SetText(string.format("%s%02d:%02d", prefix, math.floor(seconds / 60), seconds % 60))
+    local fraction = remaining / limit
+    panel.timer:SetValue(math.max(0, fraction))
+    panel.time:SetTextColor(1, 1, 1)
+    if fraction <= 0 then
+        panel.time:SetTextColor(1, 0.28, 0.28)
+    elseif fraction <= 0.2 then
+        panel.timer:SetStatusBarColor(1, 0.68, 0.2)
+    elseif fraction <= 0.4 then
+        panel.timer:SetStatusBarColor(0.14, 0.62, 1)
+    else
+        panel.timer:SetStatusBarColor(0.66, 0.44, 1)
+    end
+end

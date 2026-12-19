@@ -25,6 +25,7 @@ events:SetScript("OnEvent", function(_, event, loadedAddon)
     if event == "ADDON_LOADED" and loadedAddon == addonName then
         if type(PersonalSettingDB) ~= "table" then PersonalSettingDB = {} end
         if PersonalSettingDB.hideActivityButton == nil then PersonalSettingDB.hideActivityButton = true end
+        addon.MythicPlus.InitSettings(PersonalSettingDB)
         addon.ApplyActivityButton()
     elseif event == "PLAYER_LOGIN" or loadedAddon == "Blizzard_Minimap" then
         addon.ApplyActivityButton()
