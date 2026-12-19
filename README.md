@@ -33,3 +33,7 @@
 ## 安装
 
 将 `PersonalSetting` 文件夹复制到正式服客户端的 `Interface/AddOns` 目录，然后重启游戏或输入 `/reload`。如果客户端提示插件版本过期，可在确认插件来源后勾选加载过期插件。
+
+## 研究方向
+
+- [在敌方姓名板上提示 MDT 下一波怪物](docs/mdt-nameplates.md)（待游戏内验证，尚未实装）
