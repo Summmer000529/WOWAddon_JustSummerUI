@@ -60,23 +60,27 @@ local function decorateFrame(panel)
         part:SetTexture(file)
         part:SetTexCoord(atlas.leftTexCoord, atlas.rightTexCoord,
             atlas.topTexCoord + span * top, atlas.topTexCoord + span * bottom)
+        return part
     end
     local cap = math.floor(panel:GetWidth() * atlas.height / atlas.width * 0.4)
     slice(0, cap, 0, 0.4)
-    slice(cap, panel:GetHeight() - 2 * cap, 0.4, 0.6)
-    slice(panel:GetHeight() - cap, cap, 0.6, 1)
+    local middle = slice(cap, panel:GetHeight() - 2 * cap, 0.4, 0.6)
+    middle:SetPoint("BOTTOM", 0, cap)
+    local bottom = slice(panel:GetHeight() - cap, cap, 0.6, 1)
+    bottom:ClearAllPoints()
+    bottom:SetPoint("BOTTOM")
 end
 
 local function divider(panel, y, ornate)
     local atlas = ornate and "ChallengeMode-RankLineDivider" or "ChallengeMode-ThinDivider"
     if not C_Texture.GetAtlasInfo(atlas) then
-        rect(panel, contentWidth, 1, "TOP", 0, -y, 0.54, 0.4, 0.16)
-        return
+        return rect(panel, contentWidth, 1, "TOP", 0, -y, 0.54, 0.4, 0.16)
     end
     local line = panel:CreateTexture(nil, "ARTWORK")
     line:SetAtlas(atlas)
     line:SetSize(contentWidth, ornate and 9 or 3)
     line:SetPoint("CENTER", panel, "TOP", 0, -y)
+    return line
 end
 
 local function bar(parent, y)
@@ -214,17 +218,6 @@ function MythicPlus.SetForces(panel, percent, integerOnly)
     panel.forces:SetValue((percent or 0) / 100)
 end
 
-function MythicPlus.AnchorPanel(panel, scale)
-    panel:ClearAllPoints()
-    panel:SetScale(scale)
-    panel:SetClampedToScreen(true)
-    if ObjectiveTrackerFrame then
-        panel:SetPoint("TOPRIGHT", ObjectiveTrackerFrame, "TOPLEFT", -8, 0)
-    else
-        panel:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -300, -200)
-    end
-end
-
 local function createShell(parent, height)
     local panel = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     panel:SetSize(250, height)
@@ -235,6 +228,14 @@ local function createShell(parent, height)
     panel.title:SetWidth(contentWidth)
     panel.title:SetMaxLines(1)
     return panel
+end
+
+function MythicPlus.SetKeyBosses(panel, bosses)
+    local shown = bosses and #bosses > 0
+    if shown and not panel.bossDivider then panel.bossDivider = divider(panel, 116, true) end
+    if panel.bossDivider then panel.bossDivider:SetShown(not not shown) end
+    panel:SetHeight(shown and 170 or 126)
+    showBosses(panel, bosses or {})
 end
 
 function MythicPlus.CreateDungeonPanel(parent)
@@ -293,10 +294,7 @@ function MythicPlus.CreatePanel(parent, bosses)
     end
     panel.forces = bar(panel, -104)
     panel.forces:SetStatusBarColor(0.19, 0.78, 0.51)
-    if bosses and #bosses > 0 then
-        divider(panel, 116, true)
-        showBosses(panel, bosses)
-    end
+    if bosses then MythicPlus.SetKeyBosses(panel, bosses) end
     return panel
 end
 

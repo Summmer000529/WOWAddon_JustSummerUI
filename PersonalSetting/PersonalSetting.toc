@@ -1,11 +1,12 @@
 ## Interface: 120107
 ## Title: Personal Setting
 ## Notes: Personal interface adjustments
-## Version: 1.4.0
+## Version: 1.5.0
 ## SavedVariables: PersonalSettingDB
 
 PersonalSetting.lua
 MythicPlus/Frame.lua
+MythicPlus/Tracker.lua
 MythicPlus/Core.lua
 MythicPlus/Dungeon.lua
 MythicPlus/Preview.lua

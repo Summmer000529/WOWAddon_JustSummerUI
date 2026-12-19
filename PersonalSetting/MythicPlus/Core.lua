@@ -49,6 +49,13 @@ local function updateForces()
     if percent then
         MythicPlus.SetForces(panel, percent, integerOnly)
     end
+    if #run.bosses == 0 then
+        local _, _, _, _, _, _, _, mapID = GetInstanceInfo()
+        MythicPlus.ReadBosses(run.bosses, mapID)
+    end
+    run.visibleBosses = MythicPlus.MatchObjectives(run.bosses, true)
+    MythicPlus.SetKeyBosses(panel, run.visibleBosses)
+    MythicPlus.DisplayPanel(panel, true, run.visibleBosses ~= nil and percent ~= nil)
 end
 
 local function updateDeaths()
@@ -106,7 +113,6 @@ local function loadDungeon()
     if not panel then
         panel = MythicPlus.CreatePanel(UIParent)
     end
-    MythicPlus.AnchorPanel(panel, PersonalSettingDB.mythicPlus.scale)
     MythicPlus.SetDungeon(panel, name, "--", {})
     run.needAffixes = true
     updateHeader()
@@ -116,12 +122,11 @@ local function loadDungeon()
     updateDeaths()
     updateForces()
     updateTime()
-    panel:Show()
 end
 
 local function stop()
     events:SetScript("OnUpdate", nil)
-    if panel then panel:Hide() end
+    if panel then MythicPlus.ReleasePanel(panel) end
     run = nil
 end
 
@@ -148,7 +153,7 @@ end
 local function start()
     stop()
     if not PersonalSettingDB.mythicPlus.enabled then return end
-    run = { delay = 0, attempts = 0, ticks = 0 }
+    run = { delay = 0, attempts = 0, ticks = 0, bosses = {} }
     events:SetScript("OnUpdate", tick)
     if challenge.IsChallengeModeActive() then loadDungeon() end
 end
@@ -164,6 +169,10 @@ local function complete()
         updateTime()
     end
     MythicPlus.SetForces(panel, 100)
+    if run.visibleBosses then
+        for _, boss in ipairs(run.visibleBosses) do boss.defeated = true end
+        MythicPlus.SetKeyBosses(panel, run.visibleBosses)
+    end
 end
 
 function MythicPlus.ApplySettings()
@@ -172,7 +181,7 @@ function MythicPlus.ApplySettings()
     if not settings.enabled then
         stop()
     elseif run then
-        if panel then panel:SetScale(settings.scale) end
+        MythicPlus.RefreshTracker()
     elseif challenge and challenge.IsChallengeModeActive() then
         start()
     end

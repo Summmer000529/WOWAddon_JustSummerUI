@@ -8,6 +8,7 @@ function MythicPlus.InitSettings(db)
     settings.enabled = settings.enabled == true
     if settings.dungeons == nil then settings.dungeons = settings.enabled end
     settings.dungeons = settings.dungeons == true
+    settings.replace = settings.replace ~= false
     local percent = math.floor((tonumber(settings.scale) or 1) * 20 + 0.5) * 5
     settings.scale = math.max(minScale, math.min(maxScale, percent)) / 100
 end
@@ -52,13 +53,22 @@ function MythicPlus.SetupPreview(page)
     label:SetPoint("LEFT", enable, "RIGHT", 2, 0)
     label:SetText("大秘境")
     local dungeon = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
-    dungeon:SetPoint("TOPLEFT", 140, -55)
+    dungeon:SetPoint("TOPLEFT", 130, -55)
     local dungeonLabel = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     dungeonLabel:SetPoint("LEFT", dungeon, "RIGHT", 2, 0)
-    dungeonLabel:SetText("其他地下城（普通、英雄、史诗等）")
+    dungeonLabel:SetText("其他地下城")
+    local replace = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    replace:SetPoint("TOPLEFT", 285, -55)
+    local replaceLabel = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    replaceLabel:SetPoint("LEFT", replace, "RIGHT", 2, 0)
+    replaceLabel:SetText("替换原生副本内容")
+    replace:SetScript("OnClick", function(self)
+        PersonalSettingDB.mythicPlus.replace = not not self:GetChecked()
+        MythicPlus.RefreshTracker()
+    end)
     local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     help:SetPoint("TOPLEFT", 16, -410)
-    help:SetText("本页使用模拟数据。实战面板显示在原生追踪器旁，开钥时切换到大秘境。")
+    help:SetText("本页使用模拟数据。取消替换可并排对照，未匹配的目标仍由游戏显示。")
 
     local caption = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     caption:SetPoint("TOPLEFT", 16, -98)
@@ -125,6 +135,7 @@ function MythicPlus.SetupPreview(page)
         local settings = PersonalSettingDB.mythicPlus
         enable:SetChecked(settings.enabled)
         dungeon:SetChecked(settings.dungeons)
+        replace:SetChecked(settings.replace)
         dungeonMode = settings.dungeons and not settings.enabled
         local percent = math.floor(settings.scale * 100 + 0.5)
         slider:SetValue(percent)
@@ -161,6 +172,7 @@ function MythicPlus.SetupPreview(page)
     reset:SetScript("OnClick", function()
         PersonalSettingDB.mythicPlus.enabled = false
         PersonalSettingDB.mythicPlus.dungeons = false
+        PersonalSettingDB.mythicPlus.replace = true
         PersonalSettingDB.mythicPlus.scale = 1
         MythicPlus.ApplySettings()
         refresh()
