@@ -102,8 +102,20 @@ local function circle(parent, texture)
     texture:AddMaskTexture(mask)
 end
 
+local function openBossJournal(self, button)
+    if button ~= "LeftButton" or InCombatLockdown() or not self.boss then return end
+    -- The journal uses its own encounter and instance IDs, not the combat IDs.
+    local id = self.boss.id
+    if not id then return end
+    EncounterJournal_LoadUI()
+    local _, _, _, _, _, instanceID = EJ_GetEncounterInfo(id)
+    if instanceID and EncounterJournal_OpenJournal then
+        EncounterJournal_OpenJournal(nil, instanceID, id)
+    end
+end
+
 local function bossPortrait(parent)
-    local slot = CreateFrame("Frame", nil, parent)
+    local slot = CreateFrame("Button", nil, parent)
     slot:SetSize(46, 45)
     slot.portrait = slot:CreateTexture(nil, "ARTWORK")
     slot.portrait:SetSize(33, 33)
@@ -123,18 +135,31 @@ local function bossPortrait(parent)
     highlight:Hide()
     slot.skull = icon(slot, 15, "BOTTOM", 0, 0, skull)
     slot.skull:SetDrawLayer("OVERLAY", 3)
-    slot:EnableMouse(true)
+    local function clearHover(self)
+        highlight:Hide()
+        if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+    end
+    slot:RegisterForClicks("LeftButtonUp")
+    slot:SetScript("OnClick", openBossJournal)
+    slot:EnableMouse(not InCombatLockdown())
+    slot:RegisterEvent("PLAYER_REGEN_DISABLED")
+    slot:RegisterEvent("PLAYER_REGEN_ENABLED")
+    slot:SetScript("OnEvent", function(self, event)
+        local inCombat = event == "PLAYER_REGEN_DISABLED"
+        if inCombat then clearHover(self) end
+        self:EnableMouse(not inCombat)
+    end)
     slot:SetScript("OnEnter", function(self)
+        if InCombatLockdown() or not self.boss then return end
         highlight:Show()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.boss.name)
         GameTooltip:AddLine(self.boss.defeated and "已击杀" or "未击杀", 1, 1, 1)
+        GameTooltip:AddLine("左键点击查看冒险指南", 1, 0.82, 0.3)
         GameTooltip:Show()
     end)
-    slot:SetScript("OnLeave", function()
-        highlight:Hide()
-        GameTooltip:Hide()
-    end)
+    slot:SetScript("OnLeave", clearHover)
+    slot:SetScript("OnHide", clearHover)
     return slot
 end
 

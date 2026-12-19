@@ -18,7 +18,7 @@ local function sampleBoss(id, name, defeated)
     if EJ_GetCreatureInfo then
         file = select(5, EJ_GetCreatureInfo(1, id))
     end
-    return { name = name, icon = file or "Interface\\Icons\\INV_Misc_QuestionMark", defeated = defeated }
+    return { id = id, name = name, icon = file or "Interface\\Icons\\INV_Misc_QuestionMark", defeated = defeated }
 end
 
 local function sampleData()
