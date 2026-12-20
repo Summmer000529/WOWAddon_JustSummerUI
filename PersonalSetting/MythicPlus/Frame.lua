@@ -192,7 +192,8 @@ local function showBosses(panel, bosses)
         slots[i] = slot
         slot:ClearAllPoints()
         slot:SetScale(scale)
-        slot:SetPoint("CENTER", panel, "BOTTOM", (i - (#bosses + 1) / 2) * spacing / scale, 31 / scale)
+        slot:SetPoint("CENTER", panel, "TOP", (i - (#bosses + 1) / 2) * spacing / scale,
+            (31 - panel.bodyHeight) / scale)
         if slot.boss ~= boss then
             slot.boss = boss
             if boss.display and SetPortraitTextureFromCreatureDisplayID then
@@ -265,6 +266,7 @@ end
 
 local function createShell(parent, height)
     local panel = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    panel.bodyHeight = height
     panel:SetSize(250, height)
     decorateFrame(panel)
     divider(panel, 29, true)
@@ -273,6 +275,58 @@ local function createShell(parent, height)
     panel.title:SetWidth(contentWidth)
     panel.title:SetMaxLines(1)
     return panel
+end
+
+-- A separate, full-width card. Keep the dungeon frame's own height unchanged.
+function MythicPlus.CreateWavePanel(panel, onClick)
+    local card = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    card:SetSize(panel:GetWidth(), 164)
+    card:SetPoint("TOP", panel, "BOTTOM", 0, 0)
+    decorateFrame(card)
+    text(card, 15, "TOPLEFT", 21, -11, gold):SetText("MDT")
+    divider(card, 30, true)
+
+    local function button(x, y, width, size, command, caption)
+        local b = CreateFrame("Button", nil, card)
+        b:SetSize(width, 22)
+        b:SetPoint("TOPLEFT", x, -y)
+        local label = text(b, size, "CENTER", 0, 0, gold)
+        b:SetFontString(label)
+        label:SetText(caption)
+        local function normal()
+            if b:IsEnabled() then label:SetTextColor(unpack(gold))
+            else label:SetTextColor(.53, .53, .53) end
+        end
+        b:SetScript("OnEnable", normal)
+        b:SetScript("OnDisable", normal)
+        b:SetScript("OnEnter", function()
+            if b:IsEnabled() then label:SetTextColor(1, 1, 1) end
+        end)
+        b:SetScript("OnLeave", normal)
+        b:SetScript("OnClick", function() onClick(command, "") end)
+        return b
+    end
+    card.mode = button(145, 7, 40, 13, "waves", "双波")
+    card.auto = button(189, 7, 40, 13, "resume", "手动")
+    button(17, 34, 26, 19, "prev", "<")
+    card.text = text(card, 15, "TOP", 0, -38)
+    button(207, 34, 26, 19, "next", ">")
+
+    -- Empty slots for future monster details and notes.
+    card.monsters = CreateFrame("Frame", nil, card, "BackdropTemplate")
+    card.monsters:SetSize(contentWidth, 37)
+    card.monsters:SetPoint("TOP", 0, -60)
+    card.monsters:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
+    })
+    card.monsters:SetBackdropColor(.01, .015, .02, .65)
+    card.monsters:SetBackdropBorderColor(.54, .4, .16, .8)
+    card.signalLine = divider(card, 106, false)
+    card.notes = CreateFrame("Frame", nil, card)
+    card.notes:SetSize(contentWidth, 36)
+    card.notes:SetPoint("TOP", 0, -114)
+    return card
 end
 
 function MythicPlus.SetKeyBosses(panel, bosses, pullText)
@@ -290,7 +344,8 @@ function MythicPlus.SetKeyBosses(panel, bosses, pullText)
         panel.bossDivider:SetPoint("CENTER", panel, "TOP", 0, 54 - keyBossHeight - extra)
         panel.bossDivider:SetShown(not not shown)
     end
-    panel:SetHeight((shown and keyBossHeight or keyHeight) + extra)
+    panel.bodyHeight = (shown and keyBossHeight or keyHeight) + extra
+    panel:SetHeight(panel.bodyHeight)
     showBosses(panel, bosses or {})
 end
 

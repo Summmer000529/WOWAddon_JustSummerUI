@@ -43,6 +43,11 @@ local function hasWidgets(block)
     return widgets and widgets:GetNumWidgetsShowing() > 0
 end
 
+local function heightOf(panel)
+    local card = panel.waveBar
+    return panel:GetHeight() + (card and card:IsShown() and card:GetHeight() or 0)
+end
+
 local function layout()
     local module = hooked
     if not active then return end
@@ -76,7 +81,7 @@ local function layout()
     active:SetPoint("TOPRIGHT", first, "TOPRIGHT")
     active:Show()
 
-    local height = active:GetHeight() * scale
+    local height = heightOf(active) * scale
     local delta = height - first.height
     if list then
         delta = delta - list.height + module.fromBlockOffsetY
@@ -122,14 +127,15 @@ function MythicPlus.RefreshTracker()
 end
 
 function MythicPlus.DisplayPanel(panel, key, covered)
-    if active == panel and coversList == covered and panelHeight == panel:GetHeight() then return end
+    if active == panel and coversList == covered and panelHeight == heightOf(panel) then return end
     if active and active ~= panel then active:Hide() end
     active, isKey, coversList = panel, key, covered
-    panelHeight = panel:GetHeight()
+    panelHeight = heightOf(panel)
     MythicPlus.RefreshTracker()
 end
 
 function MythicPlus.ReleasePanel(panel)
+    addon.Waves.Release(panel)
     panel:Hide()
     if active ~= panel then return end
     active = nil

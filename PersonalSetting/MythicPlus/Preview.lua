@@ -5,6 +5,14 @@ local minScale, maxScale = 70, 140
 function MythicPlus.InitSettings(db)
     if type(db.mythicPlus) ~= "table" then db.mythicPlus = {} end
     local settings = db.mythicPlus
+    if type(db.waves) ~= "table" then db.waves = {} end
+    local w = db.waves
+    w.enabled = w.enabled ~= false
+    w.auto = w.auto ~= false
+    w.mode = (w.mode == 2 or w.mode == 3) and w.mode or 1
+    w.radius = (w.radius == 2 or w.radius == 4) and w.radius or 3
+    w.opacity = (w.opacity == 60 or w.opacity == 80) and w.opacity or 100
+    w.theme = w.theme == 1 and 1 or 0
     settings.enabled = settings.enabled == true
     if settings.dungeons == nil then settings.dungeons = settings.enabled end
     settings.dungeons = settings.dungeons == true

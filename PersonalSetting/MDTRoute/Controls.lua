@@ -1,0 +1,179 @@
+local _, addon = ...
+local W, T, M = {}, addon.PullTracker, addon.MythicPlus
+addon.Waves = W
+local owner, active
+local modes = {"双波", "单波", "全部"}
+local palette = {"ff76d6", "54f7bf", "ffbe59", "76ccff", "e3a0ff", "ffff88"}
+
+BINDING_HEADER_PSET_WAVES = "PersonalSetting · MDT 波次"
+BINDING_NAME_PSET_PREV = "上一波"
+BINDING_NAME_PSET_NEXT = "下一波"
+BINDING_NAME_PSET_MODE = "切换显示范围"
+BINDING_NAME_PSET_AUTO = "从当前波继续自动累计"
+
+function PersonalSettingWaveCommand(command)
+    W.Command(command, "")
+end
+
+-- Only the chosen route and presentation state are encoded, never unit or combat data.
+function W.Packet(route, current, nextWave, settings)
+    local hash = route.signature
+    local bytes = {1, route.mapID, math.floor(hash / 65536), math.floor(hash / 256) % 256,
+        hash % 256, current, nextWave, settings.mode, settings.theme, settings.radius, settings.opacity}
+    local check = 0
+    for _, value in ipairs(bytes) do check = (check * 31 + value) % 256 end
+    bytes[12] = check
+    local cells, buffer, bits = {3,5,3}, 0, 0
+    for _, byte in ipairs(bytes) do
+        buffer, bits = buffer * 256 + byte, bits + 8
+        while bits >= 3 do
+            bits = bits - 3
+            cells[#cells + 1] = math.floor(buffer / 2^bits)
+            buffer = buffer % 2^bits
+        end
+    end
+    cells[#cells + 1] = 6
+    return cells
+end
+
+local function fit(strip)
+    local scale = strip:GetParent():GetEffectiveScale()
+    if GetPhysicalScreenSize then
+        local width = GetPhysicalScreenSize()
+        if width and width > 0 then
+            scale = scale * width / (UIParent:GetWidth() * UIParent:GetEffectiveScale())
+        end
+    end
+    if scale and scale > 0 and strip.lastScale ~= scale then
+        strip.lastScale = scale
+        strip:SetScale(1 / scale)
+    end
+end
+
+local function create(panel)
+    local bar = M.CreateWavePanel(panel, W.Command)
+    local strip = CreateFrame("Frame", nil, bar)
+    bar.strip = strip
+    strip:SetSize(144, 4)
+    strip:SetPoint("CENTER", bar.signalLine, "CENTER")
+    strip:SetScript("OnShow", fit)
+    strip:SetScript("OnUpdate", function(self, elapsed)
+        self.delay = (self.delay or 0) + elapsed
+        if self.delay >= .5 then
+            self.delay = 0
+            fit(self)
+        end
+    end)
+    for i = 1,36 do
+        local cell = strip:CreateTexture(nil, "ARTWORK")
+        cell:SetSize(4,4)
+        cell:SetPoint("LEFT", (i-1)*4, 0)
+        strip[i] = cell
+    end
+    panel.waveBar = bar
+    return bar
+end
+
+local function color(number, theme)
+    return "|cff" .. palette[(number-1+theme*2)%6+1] .. number .. "|r"
+end
+
+function W.Show(panel, run)
+    owner, active = panel, run
+    local settings, route = PersonalSettingDB.waves, run.route
+    local visible = settings.enabled and route and not run.finished
+    if not visible then
+        if panel.waveBar then panel.waveBar:Hide() end
+        return
+    end
+    local bar = panel.waveBar or create(panel)
+    bar:Show()
+    local wave, note = T.Current(run)
+    local manual = run.normal or run.manualPull or not settings.auto
+    bar.auto:SetText(manual and "手动" or "自动")
+    bar.auto:SetEnabled(not run.normal)
+    bar.mode:SetText(modes[settings.mode])
+    local valid = wave and route.pulls[wave]
+    local following = valid and T.Next(route, wave, 1)
+    local label = wave and "路线结束" or "等待进度"
+    if valid then
+        label = "第 " .. color(wave, settings.theme) .. "/" .. #route.pulls .. " 波"
+        if note then label = label .. " ?" end
+    end
+    bar.text:SetText(label)
+    if not valid or route.mapID ~= 250 or #route.pulls > 255 then
+        bar.strip:Hide()
+        return
+    end
+    local cells = W.Packet(route, wave, settings.mode == 1 and following or 0, settings)
+    fit(bar.strip)
+    for i, value in ipairs(cells) do
+        bar.strip[i]:SetColorTexture(math.floor(value/4), math.floor(value/2)%2, value%2, 1)
+    end
+    bar.strip:Show()
+end
+
+function W.Release(panel)
+    if owner == panel then owner, active = nil, nil end
+end
+
+function W.Command(command, args)
+    local run, settings = active, PersonalSettingDB.waves
+    if not run or not run.route or not settings.enabled then
+        return print(run and run.routeError or "请启用地下城和 MDT 波次面板，并选择有效路线。")
+    end
+    if command == "waves" then
+        settings.mode = settings.mode % 3 + 1
+    elseif command == "resume" then
+        if run.normal then return print("普通地下城使用手动切波。") end
+        if run.manualPull or not settings.auto then
+            T.Resume(run)
+        else
+            run.manualPull = T.Current(run) or T.Next(run.route, 0, 1)
+        end
+    else
+        local message = T.Command(run, command, args)
+        if message then print(message) end
+    end
+    W.Show(owner, run)
+end
+
+function W.Setup(page)
+    local buttons = {}
+    local function option(key, title, values, labels)
+        local b = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+        b:SetSize(265, 26)
+        b:SetPoint("TOPLEFT", 16, -58-#buttons*34)
+        local function refresh(change)
+            local settings = PersonalSettingDB.waves
+            for i, v in ipairs(values) do
+                if v == settings[key] then
+                    if change then i = i % #values + 1 end
+                    settings[key] = values[i]
+                    b:SetText(title .. "  " .. labels[i])
+                    break
+                end
+            end
+        end
+        buttons[#buttons+1] = refresh
+        b:SetScript("OnClick", function()
+            refresh(true)
+            if active and key == "auto" then
+                active.manualPull, active.anchor, active.lastPercent = nil, nil, nil
+            end
+            M.RefreshRoute()
+        end)
+    end
+    option("enabled", "波次面板与彩点", {true,false}, {"开启","关闭"})
+    option("auto", "大秘境自动推算", {true,false}, {"开启","关闭"})
+    option("mode", "小地图显示", {1,2,3}, modes)
+    option("theme", "波次配色", {0,1}, {"粉色起始","橙色起始"})
+    option("radius", "点位半径", {2,3,4}, {"小","中","大"})
+    option("opacity", "不透明度", {60,80,100}, {"60%","80%","100%"})
+    local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    help:SetPoint("TOPLEFT", 16, -280)
+    help:SetWidth(455)
+    help:SetJustifyH("LEFT")
+    help:SetText("点击选项切换。普通地下城手动切波，大秘境可点击手动或自动切换。\n双波显示当前与下一波。彩点需要启动神庙定位程序。\n底部色带用来同步设置，请保持可见。快捷键可在游戏按键设置中绑定。")
+    page:SetScript("OnShow", function() for _, refresh in ipairs(buttons) do refresh(false) end end)
+end

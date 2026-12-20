@@ -83,6 +83,7 @@ end)
 main:SetScript("OnShow", function() checkbox:SetChecked(PersonalSettingDB.hideActivityButton) end)
 
 addon.MythicPlus.SetupPreview(createPage("地下城"))
+addon.Waves.Setup(createPage("MDT 波次"))
 selectPage(main)
 
 SLASH_PERSONALSETTING1 = "/pset"
@@ -90,7 +91,7 @@ SlashCmdList.PERSONALSETTING = function(message)
     local command, args = message:lower():match("^%s*(%S+)%s*(.-)%s*$")
     if command == "route" then
         addon.RouteCommand(args)
-    elseif command == "pull" or command == "next" or command == "prev" or command == "resetpull" then
+    elseif command == "waves" or command == "resume" or command == "pull" or command == "next" or command == "prev" or command == "resetpull" then
         addon.MythicPlus.PullCommand(command, args)
     else
         frame:SetShown(not frame:IsShown())

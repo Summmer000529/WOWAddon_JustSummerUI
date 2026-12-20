@@ -1,0 +1,6 @@
+<Bindings>
+    <Binding name="PSET_PREV" header="PSET_WAVES">PersonalSettingWaveCommand("prev")</Binding>
+    <Binding name="PSET_NEXT">PersonalSettingWaveCommand("next")</Binding>
+    <Binding name="PSET_MODE">PersonalSettingWaveCommand("waves")</Binding>
+    <Binding name="PSET_AUTO">PersonalSettingWaveCommand("resume")</Binding>
+</Bindings>

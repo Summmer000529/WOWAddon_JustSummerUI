@@ -2,9 +2,10 @@ local _, addon = ...
 
 local function dungeonIndex(api, db)
     local map = C_ChallengeMode.GetActiveChallengeMapID()
-    local zone, kind = GetInstanceInfo()
+    local zone, kind, _, _, _, _, _, instanceID = GetInstanceInfo()
     if issecretvalue(map) or issecretvalue(zone) or issecretvalue(kind) then return end
     if map == 0 then map = nil end
+    if not map and kind == "party" and not issecretvalue(instanceID) and instanceID == 1877 then return 20 end
     if not map and kind ~= "party" then return db.currentDungeonIdx end
     for index, data in pairs(addon.RouteCatalog) do
         if map == data.mapID then return index end
@@ -78,6 +79,17 @@ function addon.ReadRoute()
         route.pulls[number] = pull
     end
     if route.count == 0 then return nil, "这条 MDT 路线还没有添加怪物。" end
+    route.selected = tonumber(value.currentPull) or 1
+    -- Same ordered (wave, enemy, clone) checksum as the renderer.
+    local signature = presetID
+    for wave, pull in ipairs(route.pulls) do
+        for _, entry in ipairs(pull.entries) do
+            for _, v in ipairs({wave, entry.enemyIndex, entry.clone}) do
+                signature = (signature * 257 + v) % 16777213
+            end
+        end
+    end
+    route.signature = signature
     return route
 end
 

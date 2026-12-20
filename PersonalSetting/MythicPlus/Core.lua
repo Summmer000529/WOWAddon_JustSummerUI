@@ -44,8 +44,8 @@ local function readForces()
 end
 
 local function displayProgress()
-    local label = addon.PullTracker.Label(run)
-    MythicPlus.SetKeyBosses(panel, run.visibleBosses, label)
+    MythicPlus.SetKeyBosses(panel, run.visibleBosses)
+    addon.Waves.Show(panel, run)
     MythicPlus.DisplayPanel(panel, true, run.visibleBosses ~= nil and not run.needForces)
 end
 
@@ -65,19 +65,13 @@ local function updateForces()
 end
 
 function MythicPlus.RefreshRoute()
-    if not run or not run.limit or run.finished then return end
+    if not run or not run.limit or run.finished then return MythicPlus.RefreshDungeonRoute() end
     addon.PullTracker.Load(run)
     updateForces()
 end
 
 function MythicPlus.PullCommand(command, args)
-    if not run or not run.limit or run.finished then
-        return print("请启用大秘境面板并开钥。副本外可用 /pset route 查看路线。")
-    end
-    addon.PullTracker.Load(run)
-    local message = addon.PullTracker.Command(run, command, args)
-    displayProgress()
-    print(message)
+    addon.Waves.Command(command, args)
 end
 
 local function updateDeaths()

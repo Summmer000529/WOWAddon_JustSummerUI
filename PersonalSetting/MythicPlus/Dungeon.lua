@@ -124,7 +124,16 @@ local function refresh()
         end
     end
     MythicPlus.ShowDungeon(panel, instance.name, instance.difficulty, bosses, done, total, objective)
+    if not instance.route then addon.PullTracker.Load(instance) end
+    addon.Waves.Show(panel, instance)
     MythicPlus.DisplayPanel(panel, false, covered ~= nil)
+end
+
+function MythicPlus.RefreshDungeonRoute()
+    if instance then
+        addon.PullTracker.Load(instance)
+        refresh()
+    end
 end
 
 function MythicPlus.UpdateDungeon()
@@ -141,7 +150,7 @@ function MythicPlus.UpdateDungeon()
         return
     end
     instance = {
-        mapID = mapID, name = name, difficultyID = difficultyID, difficulty = difficulty or "地下城",
+        normal = true, mapID = mapID, name = name, difficultyID = difficultyID, difficulty = difficulty or "地下城",
         bosses = {}, kills = {},
     }
     refresh()
