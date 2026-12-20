@@ -88,12 +88,8 @@ selectPage(main)
 SLASH_PERSONALSETTING1 = "/pset"
 SlashCmdList.PERSONALSETTING = function(message)
     local command, args = message:lower():match("^%s*(%S+)%s*(.-)%s*$")
-    if command == "debug" then
-        addon.NameplateDebug(args)
-    elseif command == "route" then
+    if command == "route" then
         addon.RouteCommand(args)
-    elseif command == "plates" or command == "learn" or command == "capture" or command == "replay" then
-        addon.RoutePlates.Command(command, args)
     elseif command == "pull" or command == "next" or command == "prev" or command == "resetpull" then
         addon.MythicPlus.PullCommand(command, args)
     else
