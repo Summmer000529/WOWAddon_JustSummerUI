@@ -43,9 +43,16 @@ local function readForces()
     end
 end
 
+local function displayProgress()
+    local label = addon.PullTracker.Label(run)
+    MythicPlus.SetKeyBosses(panel, run.visibleBosses, label)
+    MythicPlus.DisplayPanel(panel, true, run.visibleBosses ~= nil and not run.needForces)
+end
+
 local function updateForces()
     local percent, integerOnly = readForces()
     run.needForces = not percent
+    run.percent, run.integerOnly = percent, integerOnly
     if percent then
         MythicPlus.SetForces(panel, percent, integerOnly)
     end
@@ -54,8 +61,23 @@ local function updateForces()
         MythicPlus.ReadBosses(run.bosses, mapID)
     end
     run.visibleBosses = MythicPlus.MatchObjectives(run.bosses, true)
-    MythicPlus.SetKeyBosses(panel, run.visibleBosses)
-    MythicPlus.DisplayPanel(panel, true, run.visibleBosses ~= nil and percent ~= nil)
+    displayProgress()
+end
+
+function MythicPlus.RefreshRoute()
+    if not run or not run.limit or run.finished then return end
+    addon.PullTracker.Load(run)
+    updateForces()
+end
+
+function MythicPlus.PullCommand(command, args)
+    if not run or not run.limit or run.finished then
+        return print("请启用大秘境面板并开钥。副本外可用 /pset route 查看路线。")
+    end
+    addon.PullTracker.Load(run)
+    local message = addon.PullTracker.Command(run, command, args)
+    displayProgress()
+    print(message)
 end
 
 local function updateDeaths()
@@ -120,6 +142,7 @@ local function loadDungeon()
     MythicPlus.SetForces(panel, nil)
     MythicPlus.SetDeaths(panel, nil)
     updateDeaths()
+    addon.PullTracker.Load(run)
     updateForces()
     updateTime()
 end
@@ -169,10 +192,9 @@ local function complete()
         updateTime()
     end
     MythicPlus.SetForces(panel, 100)
-    if run.visibleBosses then
-        for _, boss in ipairs(run.visibleBosses) do boss.defeated = true end
-        MythicPlus.SetKeyBosses(panel, run.visibleBosses)
-    end
+    for _, boss in ipairs(run.visibleBosses or {}) do boss.defeated = true end
+    run.needForces = false
+    displayProgress()
 end
 
 function MythicPlus.ApplySettings()
@@ -191,6 +213,7 @@ for _, event in ipairs({
     "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "WORLD_STATE_TIMER_START",
     "CHALLENGE_MODE_START", "CHALLENGE_MODE_RESET", "CHALLENGE_MODE_COMPLETED",
     "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE",
+    "PLAYER_REGEN_ENABLED",
 }) do
     events:RegisterEvent(event)
 end
@@ -207,6 +230,8 @@ events:SetScript("OnEvent", function(_, event)
         start()
     elseif event == "CHALLENGE_MODE_COMPLETED" then
         complete()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        MythicPlus.RefreshRoute()
     elseif event == "WORLD_STATE_TIMER_START" then
         if not run then MythicPlus.ApplySettings() end
         if run and run.limit and not run.finished then updateTime() end

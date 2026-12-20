@@ -275,11 +275,22 @@ local function createShell(parent, height)
     return panel
 end
 
-function MythicPlus.SetKeyBosses(panel, bosses)
+function MythicPlus.SetKeyBosses(panel, bosses, pullText)
     local shown = bosses and #bosses > 0
+    local extra = pullText and 22 or 0
+    if pullText and not panel.pullLabel then
+        panel.pullLabel = text(panel, 13, "TOP", 0, -126, gold)
+        panel.pullLabel:SetWidth(contentWidth)
+        panel.pullLabel:SetMaxLines(1)
+    end
+    if panel.pullLabel then panel.pullLabel:SetText(pullText or "") end
     if shown and not panel.bossDivider then panel.bossDivider = divider(panel, keyBossHeight - 54, true) end
-    if panel.bossDivider then panel.bossDivider:SetShown(not not shown) end
-    panel:SetHeight(shown and keyBossHeight or keyHeight)
+    if panel.bossDivider then
+        panel.bossDivider:ClearAllPoints()
+        panel.bossDivider:SetPoint("CENTER", panel, "TOP", 0, 54 - keyBossHeight - extra)
+        panel.bossDivider:SetShown(not not shown)
+    end
+    panel:SetHeight((shown and keyBossHeight or keyHeight) + extra)
     showBosses(panel, bosses or {})
 end
 

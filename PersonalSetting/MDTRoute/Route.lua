@@ -4,6 +4,7 @@ local function dungeonIndex(api, db)
     local map = C_ChallengeMode.GetActiveChallengeMapID()
     local zone, kind = GetInstanceInfo()
     if issecretvalue(map) or issecretvalue(zone) or issecretvalue(kind) then return end
+    if map == 0 then map = nil end
     if not map and kind ~= "party" then return db.currentDungeonIdx end
     for index, data in pairs(addon.RouteCatalog) do
         if map == data.mapID then return index end
@@ -64,7 +65,7 @@ function addon.ReadRoute()
         return nil, "MDT 路线与所在副本不一致。"
     end
     local route = {
-        dungeon = api:GetDungeonName(index), mapID = data.mapID, presetID = presetID,
+        dungeon = api:GetDungeonName(index), mapID = data.mapID, presetID = presetID, uid = preset.uid,
         name = preset.text or "未命名路线", total = data.total, pulls = {}, points = 0, count = 0,
     }
     for number, source in ipairs(value.pulls) do

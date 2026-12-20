@@ -92,6 +92,8 @@ SlashCmdList.PERSONALSETTING = function(message)
         addon.NameplateDebug(args)
     elseif command == "route" then
         addon.RouteCommand(args)
+    elseif command == "pull" or command == "next" or command == "prev" or command == "resetpull" then
+        addon.MythicPlus.PullCommand(command, args)
     else
         frame:SetShown(not frame:IsShown())
     end
