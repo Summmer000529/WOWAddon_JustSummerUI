@@ -86,4 +86,13 @@ addon.MythicPlus.SetupPreview(createPage("地下城"))
 selectPage(main)
 
 SLASH_PERSONALSETTING1 = "/pset"
-SlashCmdList.PERSONALSETTING = function() frame:SetShown(not frame:IsShown()) end
+SlashCmdList.PERSONALSETTING = function(message)
+    local command, args = message:lower():match("^%s*(%S+)%s*(.-)%s*$")
+    if command == "debug" then
+        addon.NameplateDebug(args)
+    elseif command == "route" then
+        addon.RouteCommand(args)
+    else
+        frame:SetShown(not frame:IsShown())
+    end
+end

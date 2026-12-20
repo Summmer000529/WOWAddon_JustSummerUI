@@ -1,0 +1,116 @@
+local _, addon = ...
+
+local function dungeonIndex(api, db)
+    local map = C_ChallengeMode.GetActiveChallengeMapID()
+    local zone, kind = GetInstanceInfo()
+    if issecretvalue(map) or issecretvalue(zone) or issecretvalue(kind) then return end
+    if not map and kind ~= "party" then return db.currentDungeonIdx end
+    for index, data in pairs(addon.RouteCatalog) do
+        if map == data.mapID then return index end
+        if not map and (zone == api:GetDungeonName(index)
+            or zone == C_ChallengeMode.GetMapUIInfo(data.mapID)) then
+            return index
+        end
+    end
+end
+
+local function byIndex(a, b)
+    if a.enemyIndex == b.enemyIndex then return a.clone < b.clone end
+    return a.enemyIndex < b.enemyIndex
+end
+
+local function parsePull(data, source, number)
+    local pull = {entries = {}, points = 0, boss = false}
+    for key, clones in pairs(source) do
+        local index = tonumber(key)
+        if index then
+            local enemy = data.enemies[index]
+            if type(clones) ~= "table" then return nil, "波次数据格式异常。" end
+            for _, clone in pairs(clones) do
+                local group = enemy and enemy.groups[clone]
+                if not group then
+                    return nil, ("第 %d 波找不到怪物 %d 的刷新点 %s，请核对 MDT 版本和路线。"):format(
+                        number, index, tostring(clone))
+                end
+                -- Some spawns award more forces than other copies of the same NPC.
+                local points = enemy.overrides and enemy.overrides[clone] or enemy.count
+                pull.entries[#pull.entries + 1] = {
+                    enemyIndex = index, clone = clone, group = group, points = points,
+                    id = enemy.id, name = enemy.name, level = enemy.level, boss = enemy.boss,
+                }
+                pull.points = pull.points + points
+                if enemy.boss then pull.boss = true end
+            end
+        end
+    end
+    table.sort(pull.entries, byIndex)
+    return pull
+end
+
+-- Read on demand: MDT can edit the selected preset in place without switching routes.
+function addon.ReadRoute()
+    local api = MythicDungeonToolsAPI
+    if not api or not api.GetDB then return nil, "请先启用 Mythic Dungeon Tools。" end
+    local db = api:GetDB()
+    if not db or not db.presets or not db.currentPreset then return nil, "MDT 尚未就绪。" end
+    local index = dungeonIndex(api, db)
+    local data = addon.RouteCatalog[index]
+    if not data then return nil, "当前副本没有可用的 MDT 刷新点索引。" end
+    local presetID = db.currentPreset[index] or 1
+    local preset = db.presets[index] and db.presets[index][presetID]
+    local value = preset and preset.value
+    if not value or type(value.pulls) ~= "table" then return nil, "请先在 MDT 中选择路线。" end
+    if value.currentDungeonIdx and value.currentDungeonIdx ~= index then
+        return nil, "MDT 路线与所在副本不一致。"
+    end
+    local route = {
+        dungeon = api:GetDungeonName(index), mapID = data.mapID, presetID = presetID,
+        name = preset.text or "未命名路线", total = data.total, pulls = {}, points = 0, count = 0,
+    }
+    for number, source in ipairs(value.pulls) do
+        if type(source) ~= "table" then return nil, "MDT 波次格式异常。" end
+        local pull, err = parsePull(data, source, number)
+        if not pull then return nil, err end
+        route.points = route.points + pull.points
+        route.count = route.count + #pull.entries
+        pull.cumulative = route.points
+        route.pulls[number] = pull
+    end
+    if route.count == 0 then return nil, "这条 MDT 路线还没有添加怪物。" end
+    return route
+end
+
+local function summary(route, number)
+    local pull = route.pulls[number]
+    return ("%02d%s  %d 项  +%d (%.2f%%)  累计 %.2f%%"):format(
+        number, pull.boss and " 首领" or "", #pull.entries, pull.points,
+        pull.points * 100 / route.total, pull.cumulative * 100 / route.total)
+end
+
+function addon.RouteCommand(args)
+    if args ~= "" and not args:match("^%d+$") then
+        return print("用 /pset route 查看路线，/pset route 1 查看第 1 波。")
+    end
+    local route, err = addon.ReadRoute()
+    if not route then return print(err) end
+    local version = C_AddOns.GetAddOnMetadata("MythicDungeonTools", "Version")
+    if version ~= addon.RouteCatalogVersion then
+        print("MDT 版本与刷新点索引不一致，怪物和点数可能有误。索引版本", addon.RouteCatalogVersion)
+    end
+    print(("%s · %s  %d 波 / %d 项  %d/%d (%.2f%%)"):format(
+        route.dungeon, route.name:gsub("|", "||"), #route.pulls, route.count,
+        route.points, route.total, route.points * 100 / route.total))
+    if args == "" then
+        for number in ipairs(route.pulls) do print(summary(route, number)) end
+        return print("输入 /pset route 1 查看第 1 波的怪物、刷新点和分组。")
+    end
+    local number = tonumber(args)
+    local pull = route.pulls[number]
+    if not pull then return print("请输入 1 到 " .. #route.pulls .. " 之间的波次。") end
+    print(summary(route, number))
+    for _, entry in ipairs(pull.entries) do
+        local group = entry.group == 0 and "未分组" or ("组 " .. entry.group)
+        print(("%s%s  NPC %d  刷新点 %d  %s  +%d"):format(
+            entry.name, entry.boss and "（首领）" or "", entry.id, entry.clone, group, entry.points))
+    end
+end

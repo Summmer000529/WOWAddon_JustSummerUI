@@ -1,7 +1,8 @@
 ## Interface: 120107
 ## Title: Personal Setting
 ## Notes: Personal interface adjustments
-## Version: 1.5.1
+## Version: 1.5.4
+## OptionalDeps: MythicDungeonTools
 ## SavedVariables: PersonalSettingDB
 
 PersonalSetting.lua
@@ -10,4 +11,7 @@ MythicPlus/Tracker.lua
 MythicPlus/Core.lua
 MythicPlus/Dungeon.lua
 MythicPlus/Preview.lua
+MDTRoute/Debug.lua
+MDTRoute/Catalog.lua
+MDTRoute/Route.lua
 Settings.lua
