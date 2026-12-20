@@ -45,6 +45,7 @@ end
 
 local function displayProgress()
     local label = addon.PullTracker.Label(run)
+    addon.RoutePlates.Update(run)
     MythicPlus.SetKeyBosses(panel, run.visibleBosses, label)
     MythicPlus.DisplayPanel(panel, true, run.visibleBosses ~= nil and not run.needForces)
 end
@@ -148,6 +149,7 @@ local function loadDungeon()
 end
 
 local function stop()
+    addon.RoutePlates.Update(nil)
     events:SetScript("OnUpdate", nil)
     if panel then MythicPlus.ReleasePanel(panel) end
     run = nil

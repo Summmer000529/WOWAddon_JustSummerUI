@@ -92,6 +92,8 @@ SlashCmdList.PERSONALSETTING = function(message)
         addon.NameplateDebug(args)
     elseif command == "route" then
         addon.RouteCommand(args)
+    elseif command == "plates" or command == "learn" or command == "capture" or command == "replay" then
+        addon.RoutePlates.Command(command, args)
     elseif command == "pull" or command == "next" or command == "prev" or command == "resetpull" then
         addon.MythicPlus.PullCommand(command, args)
     else

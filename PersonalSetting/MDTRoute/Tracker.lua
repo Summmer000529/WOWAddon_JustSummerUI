@@ -51,10 +51,15 @@ local function estimate(run)
     return #route.pulls + 1
 end
 
+function Tracker.Current(run)
+    if run.finished or not run.route then return end
+    if run.manualPull then return run.manualPull end
+    return estimate(run)
+end
+
 function Tracker.Label(run)
     if run.finished or not run.route then return end
-    local number, note = estimate(run)
-    if run.manualPull then number, note = run.manualPull, nil end
+    local number, note = Tracker.Current(run)
     if not number then return "MDT · 等待敌方部队进度" end
     local pull = run.route.pulls[number]
     if not pull then return "MDT · 已达路线末尾" end
