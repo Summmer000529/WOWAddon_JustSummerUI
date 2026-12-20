@@ -162,17 +162,8 @@ local function complete()
     if not run or not run.limit then return stop() end
     events:SetScript("OnUpdate", nil)
     run.finished = true
-    local result = challenge.GetChallengeCompletionInfo()
-    if result and result.mapChallengeModeID == run.mapID and result.time > 0 then
-        MythicPlus.SetTime(panel, run.limit - math.floor(result.time / 1000), run.limit)
-    else
-        updateTime()
-    end
-    MythicPlus.SetForces(panel, 100)
-    if run.visibleBosses then
-        for _, boss in ipairs(run.visibleBosses) do boss.defeated = true end
-        MythicPlus.SetKeyBosses(panel, run.visibleBosses)
-    end
+    -- Detach before the tracker drops its challenge block and falls back to standalone.
+    MythicPlus.ReleasePanel(panel)
 end
 
 function MythicPlus.ApplySettings()
