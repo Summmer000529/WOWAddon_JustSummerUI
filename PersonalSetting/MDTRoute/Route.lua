@@ -22,7 +22,7 @@ local function byIndex(a, b)
 end
 
 local function parsePull(data, source, number)
-    local pull = {entries = {}, points = 0, boss = false}
+    local pull = {entries = {}, monsters = {}, points = 0, boss = false}
     for key, clones in pairs(source) do
         local index = tonumber(key)
         if index then
@@ -46,6 +46,25 @@ local function parsePull(data, source, number)
         end
     end
     table.sort(pull.entries, byIndex)
+    -- Preserve MDT enemy order and sum per-clone overrides before drawing the row.
+    local monster
+    for _, entry in ipairs(pull.entries) do
+        if not monster or monster.index ~= entry.enemyIndex then
+            monster = {
+                index = entry.enemyIndex, name = entry.name, boss = entry.boss,
+                id = entry.id, clone = entry.clone,
+                displayId = data.enemies[entry.enemyIndex].displayId, count = 0, points = 0,
+            }
+            pull.monsters[#pull.monsters + 1] = monster
+        end
+        if monster.count == 0 then
+            monster.unitPoints = entry.points
+        elseif monster.unitPoints ~= entry.points then
+            monster.unitPoints = nil
+        end
+        monster.count = monster.count + 1
+        monster.points = monster.points + entry.points
+    end
     return pull
 end
 
@@ -75,6 +94,7 @@ function addon.ReadRoute()
         if not pull then return nil, err end
         route.points = route.points + pull.points
         route.count = route.count + #pull.entries
+        pull.dungeonIndex = index
         pull.cumulative = route.points
         route.pulls[number] = pull
     end

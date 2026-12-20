@@ -7,7 +7,7 @@ local skull = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 local maskPath = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local journalSheet = "Interface\\EncounterJournal\\UI-EncounterJournalTextures"
 local contentWidth = 208
-local keyHeight, keyBossHeight = 136, 180
+local keyHeight, keyBossHeight = 158, 210
 
 local function text(parent, size, point, x, y, color)
     local label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -193,7 +193,7 @@ local function showBosses(panel, bosses)
         slot:ClearAllPoints()
         slot:SetScale(scale)
         slot:SetPoint("CENTER", panel, "TOP", (i - (#bosses + 1) / 2) * spacing / scale,
-            (31 - panel.bodyHeight) / scale)
+            (37 - panel.bodyHeight) / scale)
         if slot.boss ~= boss then
             slot.boss = boss
             if boss.display and SetPortraitTextureFromCreatureDisplayID then
@@ -214,7 +214,7 @@ end
 local function affixSlot(panel, index)
     local slot = CreateFrame("Frame", nil, panel)
     slot:SetSize(17, 17)
-    slot:SetPoint("TOPRIGHT", -73 - (index - 1) * 23, -34)
+    slot:SetPoint("TOPRIGHT", -73 - (index - 1) * 23, -45)
     slot.icon = slot:CreateTexture(nil, "ARTWORK")
     slot.icon:SetAllPoints()
     if C_Texture.GetAtlasInfo("ChallengeMode-AffixRing-Sm") then
@@ -269,22 +269,124 @@ local function createShell(parent, height)
     panel.bodyHeight = height
     panel:SetSize(250, height)
     decorateFrame(panel)
-    divider(panel, 29, true)
+    divider(panel, 37, true)
     panel.bossSlots = {}
-    panel.title = text(panel, 15, "TOP", 0, -11, gold)
+    panel.title = text(panel, 15, "TOP", 0, -16, gold)
     panel.title:SetWidth(contentWidth)
     panel.title:SetMaxLines(1)
     return panel
 end
 
+local function monsterTip(slot)
+    if InCombatLockdown() then return end
+    local row = slot:GetParent()
+    GameTooltip:SetOwner(slot, "ANCHOR_RIGHT")
+    for i = slot.first, slot.last do
+        local mob = row.pull.monsters[i]
+        if i == slot.first then
+            GameTooltip:SetText(mob.name, 1, 1, 1)
+        else
+            GameTooltip:AddLine(mob.name, 1, 1, 1)
+        end
+        if mob.points > 0 and row.total > 0 then
+            local total = 100 * mob.points / row.total
+            -- Some clones award different points. Do not present an average as a unit value.
+            local detail = mob.unitPoints
+                and ("%dx +%.1f%% = +%.1f%%"):format(mob.count, 100 * mob.unitPoints / row.total, total)
+                or ("%d 只合计 +%.1f%%"):format(mob.count, total)
+            GameTooltip:AddLine(detail, .5, .7, 1)
+        end
+    end
+    GameTooltip:Show()
+end
+
+local function hideMonsterTip(slot)
+    if GameTooltip:GetOwner() == slot then GameTooltip:Hide() end
+end
+
+local function monsterSlot(row)
+    local slot = CreateFrame("Button", nil, row)
+    slot:EnableMouse(not InCombatLockdown())
+    slot:RegisterEvent("PLAYER_REGEN_DISABLED")
+    slot:RegisterEvent("PLAYER_REGEN_ENABLED")
+    slot:SetScript("OnEvent", function(self, event)
+        local combat = event == "PLAYER_REGEN_DISABLED"
+        if combat then
+            hideMonsterTip(self)
+            self.pendingDetail = nil
+        end
+        self:EnableMouse(not combat)
+    end)
+    slot:RegisterForClicks("LeftButtonUp")
+    slot:SetScript("OnClick", function(self)
+        if InCombatLockdown() or self.first ~= self.last then return end
+        hideMonsterTip(self)
+        addon.Waves.OpenMonster(self)
+    end)
+    slot:SetScript("OnEnter", monsterTip)
+    slot:SetScript("OnLeave", hideMonsterTip)
+    slot:SetScript("OnHide", function(self)
+        self.pendingDetail = nil
+        hideMonsterTip(self)
+    end)
+    slot.rim = slot:CreateTexture(nil, "BACKGROUND")
+    slot.rim:SetAllPoints()
+    slot.rim:SetTexture(maskPath)
+    slot.face = slot:CreateTexture(nil, "ARTWORK")
+    slot.face:SetPoint("TOPLEFT", 1.5, -1.5)
+    slot.face:SetPoint("BOTTOMRIGHT", -1.5, 1.5)
+    circle(slot, slot.face)
+    slot.count = text(slot, 11, "BOTTOMRIGHT", 1, -2)
+    slot.more = text(slot, 12, "CENTER", 0, 0, gold)
+    return slot
+end
+
+function MythicPlus.ShowWaveMonsters(row, pull, total)
+    if row.pull == pull and row.total == total then return end
+    row.pull, row.total = pull, total
+    local mobs = pull and pull.monsters or {}
+    local shown = math.min(#mobs, 7)
+    local size = math.min(26, math.floor(146 / math.max(1, shown)) - 1)
+    row.percent:SetText(pull and ("%.1f%%"):format(100 * pull.cumulative / total) or "")
+    for i = 1, math.max(shown, #row.slots) do
+        local slot = row.slots[i] or monsterSlot(row)
+        row.slots[i] = slot
+        hideMonsterTip(slot)
+        if i > shown then
+            slot:Hide()
+        else
+            local mob = mobs[i]
+            local overflow = i == shown and #mobs > shown
+            slot.first, slot.last = i, overflow and #mobs or i
+            slot:SetSize(size, size)
+            slot:SetPoint("LEFT", 6 + (i-1)*(size+1), 0)
+            slot.rim:SetShown(not overflow)
+            slot.face:SetShown(not overflow)
+            slot.more:SetText(overflow and ("+" .. (#mobs-i+1)) or "")
+            slot.count:SetText(not overflow and not mob.boss and mob.count > 1 and tostring(mob.count) or "")
+            if not overflow then
+                if mob.boss then slot.rim:SetVertexColor(1, .78, .15)
+                else slot.rim:SetVertexColor(.48, .5, .54) end
+                if slot.displayId ~= mob.displayId or not slot.hasPortrait then
+                    slot.displayId = mob.displayId
+                    slot.face:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+                    slot.hasPortrait = mob.displayId and SetPortraitTextureFromCreatureDisplayID
+                        and pcall(SetPortraitTextureFromCreatureDisplayID, slot.face, mob.displayId)
+                end
+            end
+            slot:Show()
+        end
+    end
+end
+
 -- A separate, full-width card. Keep the dungeon frame's own height unchanged.
 function MythicPlus.CreateWavePanel(panel, onClick)
     local card = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    card:SetSize(panel:GetWidth(), 164)
+    card:SetSize(panel:GetWidth(), 190)
     card:SetPoint("TOP", panel, "BOTTOM", 0, 0)
     decorateFrame(card)
-    text(card, 15, "TOPLEFT", 21, -11, gold):SetText("MDT")
-    divider(card, 30, true)
+    text(card, 15, "TOPLEFT", 21, -16, gold):SetText("MDT")
+    divider(card, 37, true)
 
     local function button(x, y, width, size, command, caption)
         local b = CreateFrame("Button", nil, card)
@@ -306,26 +408,22 @@ function MythicPlus.CreateWavePanel(panel, onClick)
         b:SetScript("OnClick", function() onClick(command, "") end)
         return b
     end
-    card.mode = button(145, 7, 40, 13, "waves", "双波")
-    card.auto = button(189, 7, 40, 13, "resume", "手动")
-    button(17, 34, 26, 19, "prev", "<")
-    card.text = text(card, 15, "TOP", 0, -38)
-    button(207, 34, 26, 19, "next", ">")
+    card.mode = button(145, 12, 40, 13, "waves", "双波")
+    card.auto = button(189, 12, 40, 13, "resume", "手动")
+    button(17, 46, 26, 19, "prev", "<")
+    card.text = text(card, 15, "TOP", 0, -50)
+    button(207, 46, 26, 19, "next", ">")
 
-    -- Empty slots for future monster details and notes.
-    card.monsters = CreateFrame("Frame", nil, card, "BackdropTemplate")
+    -- The compact row always follows the selected pull, even in all-pulls mode.
+    card.monsters = CreateFrame("Frame", nil, card)
     card.monsters:SetSize(contentWidth, 37)
-    card.monsters:SetPoint("TOP", 0, -60)
-    card.monsters:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
-    })
-    card.monsters:SetBackdropColor(.01, .015, .02, .65)
-    card.monsters:SetBackdropBorderColor(.54, .4, .16, .8)
-    card.signalLine = divider(card, 106, false)
+    card.monsters:SetPoint("TOP", 0, -77)
+    card.monsters.slots = {}
+    card.monsters.percent = text(card.monsters, 12, "RIGHT", -5, 0, gold)
+    card.signalLine = divider(card, 125, false)
     card.notes = CreateFrame("Frame", nil, card)
     card.notes:SetSize(contentWidth, 36)
-    card.notes:SetPoint("TOP", 0, -114)
+    card.notes:SetPoint("TOP", 0, -137)
     return card
 end
 
@@ -333,15 +431,15 @@ function MythicPlus.SetKeyBosses(panel, bosses, pullText)
     local shown = bosses and #bosses > 0
     local extra = pullText and 22 or 0
     if pullText and not panel.pullLabel then
-        panel.pullLabel = text(panel, 13, "TOP", 0, -126, gold)
+        panel.pullLabel = text(panel, 13, "TOP", 0, -146, gold)
         panel.pullLabel:SetWidth(contentWidth)
         panel.pullLabel:SetMaxLines(1)
     end
     if panel.pullLabel then panel.pullLabel:SetText(pullText or "") end
-    if shown and not panel.bossDivider then panel.bossDivider = divider(panel, keyBossHeight - 54, true) end
+    if shown and not panel.bossDivider then panel.bossDivider = divider(panel, keyBossHeight - 65, true) end
     if panel.bossDivider then
         panel.bossDivider:ClearAllPoints()
-        panel.bossDivider:SetPoint("CENTER", panel, "TOP", 0, 54 - keyBossHeight - extra)
+        panel.bossDivider:SetPoint("CENTER", panel, "TOP", 0, 65 - keyBossHeight - extra)
         panel.bossDivider:SetShown(not not shown)
     end
     panel.bodyHeight = (shown and keyBossHeight or keyHeight) + extra
@@ -350,12 +448,12 @@ function MythicPlus.SetKeyBosses(panel, bosses, pullText)
 end
 
 function MythicPlus.CreateDungeonPanel(parent)
-    local panel = createShell(parent, 124)
-    panel.difficulty = text(panel, 15, "TOPLEFT", 21, -36, gold)
-    panel.progress = text(panel, 15, "TOPRIGHT", -21, -36)
-    panel.bar = bar(panel, -57)
+    local panel = createShell(parent, 148)
+    panel.difficulty = text(panel, 15, "TOPLEFT", 21, -46, gold)
+    panel.progress = text(panel, 15, "TOPRIGHT", -21, -46)
+    panel.bar = bar(panel, -71)
     panel.bar:SetStatusBarColor(0.19, 0.78, 0.51)
-    panel.objective = text(panel, 13, "BOTTOM", 0, 20)
+    panel.objective = text(panel, 13, "BOTTOM", 0, 27)
     panel.objective:SetWidth(contentWidth)
     panel.objective:SetMaxLines(2)
     return panel
@@ -374,13 +472,13 @@ end
 
 function MythicPlus.CreatePanel(parent, bosses)
     local panel = createShell(parent, bosses and keyBossHeight or keyHeight)
-    divider(panel, 55, false)
-    panel.level = text(panel, 18, "TOPLEFT", 21, -33, gold)
+    divider(panel, 68, false)
+    panel.level = text(panel, 18, "TOPLEFT", 21, -44, gold)
     panel.affixes = {}
     local deaths = CreateFrame("Frame", nil, panel)
     panel.deathInfo = deaths
     deaths:SetSize(44, 18)
-    deaths:SetPoint("TOPRIGHT", -21, -33)
+    deaths:SetPoint("TOPRIGHT", -21, -44)
     deaths.count = text(deaths, 14, "RIGHT", 0, 0)
     icon(deaths, 17, "LEFT", 4, 0, skull)
     rect(deaths, 1, 16, "LEFT", 0, 0, 0.54, 0.4, 0.16)
@@ -393,15 +491,15 @@ function MythicPlus.CreatePanel(parent, bosses)
     end)
     deaths:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    panel.time = text(panel, 21, "TOPLEFT", 21, -57)
-    panel.percent = text(panel, 21, "TOPRIGHT", -21, -57, { 0.35, 1, 0.76 })
-    panel.timer = keyBar(panel, -92)
+    panel.time = text(panel, 21, "TOPLEFT", 21, -74)
+    panel.percent = text(panel, 21, "TOPRIGHT", -21, -74, { 0.35, 1, 0.76 })
+    panel.timer = keyBar(panel, -109)
     -- The bar drains from the right. Mark the remaining fraction, not elapsed time.
     for i, label in ipairs({ "+2", "+3" }) do
         local x = panel.timer:GetWidth() * i / 5
         text(panel.timer, 11, "BOTTOM", x - panel.timer:GetWidth() / 2, 7, gold):SetText(label)
     end
-    panel.forces = keyBar(panel, -109)
+    panel.forces = keyBar(panel, -128)
     panel.forces:SetStatusBarColor(0.04, 0.76, 0.49)
     if bosses then MythicPlus.SetKeyBosses(panel, bosses) end
     return panel

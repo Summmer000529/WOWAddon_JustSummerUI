@@ -45,6 +45,8 @@ for path in sorted((mdt / "Midnight").glob("*.lua")):
         assert len(groups) == len(re.findall(r"^      \[\d+\] = \{", clones, re.M)), (path, key)
         row = (f'        [{key}] = {{id={int(fields["id"])}, name={name}, level={int(fields["level"])}, '
                f'count={int(fields["count"])}, groups={mapping(groups)}')
+        if fields.get("displayId", "").isdigit() and int(fields["displayId"]) > 0:
+            row += f', displayId={int(fields["displayId"])}'
         if fields.get("isBoss") == "true":
             row += ", boss=true"
         if overrides:

@@ -11,6 +11,79 @@ BINDING_NAME_PSET_NEXT = "下一波"
 BINDING_NAME_PSET_MODE = "切换显示范围"
 BINDING_NAME_PSET_AUTO = "从当前波继续自动累计"
 
+-- MDT 6.3 exposes ShowInterface but not ShowEnemyInfoFrame. Use the map's
+-- own hover card and pin button. Never click a map blip (that edits pulls).
+local function pinMonster(frame, blip)
+    if not blip.OnEnter or not blip.OnLeave then return end
+    blip:OnEnter()
+    blip:OnLeave()
+    for _, card in ipairs({frame:GetChildren()}) do
+        if card.kind == "hover" and card.blip == blip and card:IsShown() then
+            local pin = card.content:Find("pin")
+            if pin then pin:Click() end
+            return
+        end
+    end
+end
+
+local function findMonster(request)
+    local frame = MDTFrame
+    if not frame or not frame:IsVisible() then return false end
+    if request.ui and request.ui:GetCurrentSection() ~= "maps" then
+        request.ui:SetCurrentSection("maps")
+        return false
+    end
+    local db = MythicDungeonToolsAPI:GetDB()
+    if db.currentDungeonIdx ~= request.dungeon then
+        if not request.switched then
+            for i = 1, 40 do
+                local button = _G["MDTDungeonButton"..i]
+                if button and button.dungeonIdx == request.dungeon and button:IsVisible() then
+                    request.switched = true
+                    button:Click()
+                    break
+                end
+            end
+        end
+        return false
+    end
+    local map, mob = frame.mapPanelFrame, request.mob
+    if not map or not map:IsVisible() then return false end
+    for _, blip in ipairs({map:GetChildren()}) do
+        if blip.enemyIdx == mob.index and blip.cloneIdx == mob.clone
+            and blip.data and blip.data.id == mob.id and blip:IsShown() then
+            pinMonster(frame, blip)
+            return true
+        end
+    end
+    return false
+end
+
+local latestDetail
+function W.OpenMonster(slot)
+    local api, pull = MythicDungeonToolsAPI, slot:GetParent().pull
+    if InCombatLockdown() or not api or not api.ShowInterface or not pull then return end
+    local mob = pull.monsters[slot.first]
+    if not mob or not mob.id or not pull.dungeonIndex then return end
+    local request = {mob = mob, dungeon = pull.dungeonIndex}
+    latestDetail, slot.pendingDetail = request, request
+    if not pcall(api.ShowInterface, api, true) then return end
+    if api.RegisterUIInitializer then
+        api:RegisterUIInitializer(function(ui) request.ui = ui end)
+    end
+    -- The UI and map are built asynchronously. Leave MDT open if its
+    -- controls change or this spawn is unavailable on the displayed floor.
+    local attempts = 0
+    local function resolve()
+        if latestDetail ~= request or slot.pendingDetail ~= request or InCombatLockdown()
+            or not slot:IsVisible() or slot:GetParent().pull ~= pull then return end
+        local ok, done = pcall(findMonster, request)
+        attempts = attempts + 1
+        if ok and not done and attempts < 20 then C_Timer.After(.1, resolve) end
+    end
+    C_Timer.After(.1, resolve)
+end
+
 function PersonalSettingWaveCommand(command)
     W.Command(command, "")
 end
@@ -101,6 +174,7 @@ function W.Show(panel, run)
         if note then label = label .. " ?" end
     end
     bar.text:SetText(label)
+    M.ShowWaveMonsters(bar.monsters, valid, route.total)
     if not valid or route.mapID ~= 250 or #route.pulls > 255 then
         bar.strip:Hide()
         return

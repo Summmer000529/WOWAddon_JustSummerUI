@@ -91,10 +91,17 @@ end
 
 function Tracker.Command(run, command, args)
     if not run.route then return run.routeError end
+    if command == "pull" and args == "" then
+        local label = Tracker.Label(run)
+        if label and run.manualPull and not run.normal then
+            return label .. " · /pset resume 从本波继续"
+        end
+        return label
+    end
     if command == "resetpull" or (command == "pull" and args == "auto") then
         run.manualPull, run.anchor, run.lastPercent = nil, nil, nil
         if not run.normal then PersonalSettingDB.waves.auto = true end
-    elseif command ~= "pull" or args ~= "" then
+    else
         local number
         if command == "next" or command == "prev" then
             local current = Tracker.Current(run) or selected(run.route)
@@ -108,8 +115,6 @@ function Tracker.Command(run, command, args)
         end
         run.manualPull, run.anchor = number, nil
     end
-    local hint = run.manualPull and not run.normal and " · /pset resume 从本波继续" or ""
-    return Tracker.Label(run) .. hint
 end
 
 -- Resume from the chosen wave. Carry excess forces into following waves.
