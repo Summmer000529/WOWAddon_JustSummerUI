@@ -4,9 +4,20 @@ local active, isKey, coversList, panelHeight
 local hooked, replaced
 local modifier = "PersonalSettingDungeon"
 
+-- Scenario bars are pooled by the module, so hiding their objective lines
+-- leaves the bars visible. A reused bar may no longer belong to this line.
+local function restoreProgressBars()
+    local bars = replaced.module.usedProgressBars
+    if not bars or not replaced.hiddenBars then return end
+    for line, bar in pairs(replaced.hiddenBars) do
+        if bars[line] == bar and bar.used then bar:Show() end
+    end
+end
+
 local function restore()
     if not replaced then return end
     local module, first, list = replaced.module, replaced.first, replaced.list
+    restoreProgressBars()
     replaced = nil
     first:SetHeight(first.height)
     if first.used then first:Show() end
@@ -75,6 +86,15 @@ local function layout()
     first:SetHeight(height)
     module:SetHeightModifier(modifier, delta)
     replaced = { module = module, first = first, list = list }
+    if isKey and list and module.usedProgressBars then
+        for line, bar in pairs(module.usedProgressBars) do
+            if line.parentBlock == list and bar.used and bar:IsShown() then
+                replaced.hiddenBars = replaced.hiddenBars or {}
+                replaced.hiddenBars[line] = bar
+                bar:Hide()
+            end
+        end
+    end
 end
 
 local function afterLayout(module)
@@ -82,6 +102,7 @@ local function afterLayout(module)
     -- Blizzard has just rebuilt the blocks. Do not show stale blocks from the
     -- previous layout when the section has been collapsed or changed stages.
     if replaced then
+        restoreProgressBars()
         replaced = nil
         module:ClearHeightModifier(modifier)
     end

@@ -7,6 +7,7 @@ local skull = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 local maskPath = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local journalSheet = "Interface\\EncounterJournal\\UI-EncounterJournalTextures"
 local contentWidth = 208
+local keyHeight, keyBossHeight = 136, 180
 
 local function text(parent, size, point, x, y, color)
     local label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -91,7 +92,26 @@ local function bar(parent, y)
     track:SetMinMaxValues(0, 1)
     local background = track:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints()
-    background:SetColorTexture(0.13, 0.15, 0.17, 1)
+    background:SetColorTexture(0.18, 0.22, 0.27, 1)
+    return track
+end
+
+local function keyBar(parent, y)
+    local track = bar(parent, y)
+    local height = 9
+    track:SetHeight(height)
+    track:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    track:GetStatusBarTexture():SetDrawLayer("BORDER")
+    -- Scale the native scenario frame and its padding from its 191 x 17 fill.
+    local atlas = "bonusobjectives-bar-frame-5"
+    local info = C_Texture.GetAtlasInfo(atlas)
+    if info then
+        local border = track:CreateTexture(nil, "OVERLAY")
+        local sx, sy = contentWidth / 191, height / 17
+        border:SetAtlas(atlas)
+        border:SetSize(info.width * sx, info.height * sy)
+        border:SetPoint("LEFT", -8 * sx, -sy)
+    end
     return track
 end
 
@@ -257,9 +277,9 @@ end
 
 function MythicPlus.SetKeyBosses(panel, bosses)
     local shown = bosses and #bosses > 0
-    if shown and not panel.bossDivider then panel.bossDivider = divider(panel, 116, true) end
+    if shown and not panel.bossDivider then panel.bossDivider = divider(panel, keyBossHeight - 54, true) end
     if panel.bossDivider then panel.bossDivider:SetShown(not not shown) end
-    panel:SetHeight(shown and 170 or 126)
+    panel:SetHeight(shown and keyBossHeight or keyHeight)
     showBosses(panel, bosses or {})
 end
 
@@ -287,7 +307,7 @@ function MythicPlus.ShowDungeon(panel, name, difficulty, bosses, done, total, ob
 end
 
 function MythicPlus.CreatePanel(parent, bosses)
-    local panel = createShell(parent, bosses and 170 or 126)
+    local panel = createShell(parent, bosses and keyBossHeight or keyHeight)
     divider(panel, 55, false)
     panel.level = text(panel, 18, "TOPLEFT", 21, -33, gold)
     panel.affixes = {}
@@ -308,17 +328,15 @@ function MythicPlus.CreatePanel(parent, bosses)
     deaths:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     panel.time = text(panel, 21, "TOPLEFT", 21, -57)
-    panel.percent = text(panel, 21, "TOPRIGHT", -21, -57)
-    panel.timer = bar(panel, -92)
+    panel.percent = text(panel, 21, "TOPRIGHT", -21, -57, { 0.35, 1, 0.76 })
+    panel.timer = keyBar(panel, -92)
     -- The bar drains from the right. Mark the remaining fraction, not elapsed time.
     for i, label in ipairs({ "+2", "+3" }) do
         local x = panel.timer:GetWidth() * i / 5
-        local tick = rect(panel.timer, 1, 10, "LEFT", x, 0, unpack(gold))
-        tick:SetDrawLayer("OVERLAY")
-        text(panel.timer, 11, "BOTTOM", x - panel.timer:GetWidth() / 2, 2, gold):SetText(label)
+        text(panel.timer, 11, "BOTTOM", x - panel.timer:GetWidth() / 2, 7, gold):SetText(label)
     end
-    panel.forces = bar(panel, -104)
-    panel.forces:SetStatusBarColor(0.19, 0.78, 0.51)
+    panel.forces = keyBar(panel, -109)
+    panel.forces:SetStatusBarColor(0.04, 0.76, 0.49)
     if bosses then MythicPlus.SetKeyBosses(panel, bosses) end
     return panel
 end

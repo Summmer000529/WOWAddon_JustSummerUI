@@ -41,7 +41,7 @@ end
 local function button(page, label, x)
     local control = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
     control:SetSize(116, 25)
-    control:SetPoint("TOPLEFT", x, -130)
+    control:SetPoint("TOPLEFT", x, -122)
     control:SetText(label)
     return control
 end
@@ -67,7 +67,7 @@ function MythicPlus.SetupPreview(page)
         MythicPlus.RefreshTracker()
     end)
     local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    help:SetPoint("TOPLEFT", 16, -410)
+    help:SetPoint("TOPLEFT", 16, -420)
     help:SetText("本页使用模拟数据。取消替换可并排对照，未匹配的目标仍由游戏显示。")
 
     local caption = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
