@@ -5,7 +5,7 @@ local owner, active
 local modes = {"双波", "单波", "全部"}
 local palette = {"ff76d6", "54f7bf", "ffbe59", "76ccff", "e3a0ff", "ffff88"}
 
-BINDING_HEADER_PSET_WAVES = "PersonalSetting · MDT 波次"
+BINDING_HEADER_PSET_WAVES = "JustSummer‘sUI · MDT 波次"
 BINDING_NAME_PSET_PREV = "上一波"
 BINDING_NAME_PSET_NEXT = "下一波"
 BINDING_NAME_PSET_MODE = "切换显示范围"

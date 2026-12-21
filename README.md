@@ -1,4 +1,6 @@
-# Personal Setting
+# JustSummer‘sUI
+
+输入 `/jsui` 或 `/pset` 打开设置。安装目录仍为 `PersonalSetting`，保留原有存档和快捷键。
 
 个人魔兽世界界面设置插件。
 

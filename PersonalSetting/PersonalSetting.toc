@@ -1,6 +1,8 @@
 ## Interface: 120107
-## Title: Personal Setting
-## Notes: Personal interface adjustments
+## Title: JustSummer‘sUI
+## IconTexture: Interface\AddOns\PersonalSetting\JSUI.tga
+## Notes: Dungeon panels, MDT pull notes and minimap settings
+## Notes-zhCN: 地下城面板、MDT 波次备注与小地图设置
 ## Version: 1.7.0
 ## OptionalDeps: MythicDungeonTools
 ## SavedVariables: PersonalSettingDB

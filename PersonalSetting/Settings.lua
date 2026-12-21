@@ -16,7 +16,11 @@ background:SetAllPoints(frame)
 background:SetColorTexture(0.055, 0.058, 0.055, 1)
 local title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 title:SetPoint("TOP", 0, -7)
-title:SetText("Personal Setting - 插件设置")
+title:SetText("JustSummer‘sUI · 插件设置")
+local logo = frame:CreateTexture(nil, "OVERLAY")
+logo:SetSize(18, 18)
+logo:SetPoint("RIGHT", title, "LEFT", -6, 0)
+logo:SetTexture("Interface\\AddOns\\PersonalSetting\\JSUI.tga")
 
 local aside = CreateFrame("Frame", nil, frame)
 aside:SetPoint("TOPLEFT", 10, -32)
@@ -87,6 +91,7 @@ addon.Waves.Setup(createPage("MDT 波次"))
 selectPage(main)
 
 SLASH_PERSONALSETTING1 = "/pset"
+SLASH_PERSONALSETTING2 = "/jsui"
 SlashCmdList.PERSONALSETTING = function(message)
     local command, args = message:lower():match("^%s*(%S+)%s*(.-)%s*$")
     if command == "route" then
