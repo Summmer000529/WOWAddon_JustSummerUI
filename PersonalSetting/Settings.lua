@@ -90,8 +90,7 @@ addon.MythicPlus.SetupPreview(createPage("地下城"))
 addon.Waves.Setup(createPage("MDT 波次"))
 selectPage(main)
 
-SLASH_PERSONALSETTING1 = "/pset"
-SLASH_PERSONALSETTING2 = "/jsui"
+SLASH_PERSONALSETTING1 = "/jsui"
 SlashCmdList.PERSONALSETTING = function(message)
     local command, args = message:lower():match("^%s*(%S+)%s*(.-)%s*$")
     if command == "route" then

@@ -94,7 +94,7 @@ function Tracker.Command(run, command, args)
     if command == "pull" and args == "" then
         local label = Tracker.Label(run)
         if label and run.manualPull and not run.normal then
-            return label .. " · /pset resume 从本波继续"
+            return label .. " · /jsui resume 从本波继续"
         end
         return label
     end
@@ -105,13 +105,13 @@ function Tracker.Command(run, command, args)
         local number
         if command == "next" or command == "prev" then
             local current = Tracker.Current(run) or selected(run.route)
-            if not current then return "进度暂不可用，请用 /pset pull 波次 手动指定。" end
+            if not current then return "进度暂不可用，请用 /jsui pull 波次 手动指定。" end
             number = Tracker.Next(run.route, current, command == "next" and 1 or -1) or current
         elseif args:match("^%d+$") then
             number = tonumber(args)
         end
         if not number or not run.route.pulls[number] or #run.route.pulls[number].entries == 0 then
-            return ("使用 /pset pull 1 至 %d，或 /pset resetpull 恢复自动推算。"):format(#run.route.pulls)
+            return ("使用 /jsui pull 1 至 %d，或 /jsui resetpull 恢复自动推算。"):format(#run.route.pulls)
         end
         run.manualPull, run.anchor = number, nil
     end

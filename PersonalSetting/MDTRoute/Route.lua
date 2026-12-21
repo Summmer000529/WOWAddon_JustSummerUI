@@ -124,7 +124,7 @@ end
 
 function addon.RouteCommand(args)
     if args ~= "" and not args:match("^%d+$") then
-        return print("用 /pset route 查看路线，/pset route 1 查看第 1 波。")
+        return print("用 /jsui route 查看路线，/jsui route 1 查看第 1 波。")
     end
     local route, err = addon.ReadRoute()
     if not route then return print(err) end
@@ -137,7 +137,7 @@ function addon.RouteCommand(args)
         route.points, route.total, route.points * 100 / route.total))
     if args == "" then
         for number in ipairs(route.pulls) do print(summary(route, number)) end
-        return print("输入 /pset route 1 查看第 1 波的怪物、刷新点和分组。")
+        return print("输入 /jsui route 1 查看第 1 波的怪物、刷新点和分组。")
     end
     local number = tonumber(args)
     local pull = route.pulls[number]
