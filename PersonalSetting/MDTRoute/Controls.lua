@@ -175,6 +175,7 @@ function W.Show(panel, run)
     end
     bar.text:SetText(label)
     M.ShowWaveMonsters(bar.monsters, valid, route.total)
+    addon.WaveNotes.Show(bar, route, valid and wave)
     if not valid or route.mapID ~= 250 or #route.pulls > 255 then
         bar.strip:Hide()
         return

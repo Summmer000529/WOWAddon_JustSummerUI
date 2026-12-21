@@ -86,6 +86,7 @@ function addon.ReadRoute()
     end
     local route = {
         dungeon = api:GetDungeonName(index), mapID = data.mapID, presetID = presetID, uid = preset.uid,
+        preset = preset, dungeonIndex = index,
         name = preset.text or "未命名路线", total = data.total, pulls = {}, points = 0, count = 0,
     }
     for number, source in ipairs(value.pulls) do
@@ -95,6 +96,7 @@ function addon.ReadRoute()
         route.points = route.points + pull.points
         route.count = route.count + #pull.entries
         pull.dungeonIndex = index
+        pull.source = source
         pull.cumulative = route.points
         route.pulls[number] = pull
     end

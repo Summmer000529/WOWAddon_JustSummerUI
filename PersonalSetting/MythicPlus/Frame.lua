@@ -379,6 +379,111 @@ function MythicPlus.ShowWaveMonsters(row, pull, total)
     end
 end
 
+local function createNoteEditor()
+    local editor = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    editor:SetSize(410, 264)
+    editor:SetPoint("CENTER", UIParent, "CENTER")
+    editor:SetFrameStrata("FULLSCREEN_DIALOG")
+    editor:EnableMouse(true)
+    editor:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    editor:SetBackdropColor(.035, .05, .08, .98)
+    editor:SetBackdropBorderColor(1, .78, .34)
+    editor.title = text(editor, 15, "TOP", 0, -19, gold)
+    local scroll = CreateFrame("ScrollFrame", nil, editor, "InputScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 24, -48)
+    scroll:SetSize(350, 156)
+    scroll.CharCount:Hide()
+    local input = scroll.EditBox
+    editor.scroll = scroll
+    editor.input = input
+    input:SetWidth(332)
+    input:SetMultiLine(true)
+    input:SetFontObject("GameFontHighlight")
+    input:SetMaxLetters(0)
+    input:SetMaxBytes(0)
+    input:SetAutoFocus(false)
+    local function close() editor:Hide() end
+    local function save()
+        if editor.commit and not InCombatLockdown() then editor.commit(input:GetText()) end
+        close()
+    end
+    local function button(x, title, action)
+        local b = CreateFrame("Button", nil, editor, "UIPanelButtonTemplate")
+        b:SetSize(92, 23)
+        b:SetPoint("BOTTOM", x, 18)
+        b:SetText(title)
+        b:SetScript("OnClick", action)
+    end
+    button(-53, "保存", save)
+    button(53, "取消", close)
+    input:SetScript("OnEnterPressed", nil)
+    input:SetScript("OnEscapePressed", close)
+    editor:RegisterEvent("PLAYER_REGEN_DISABLED")
+    editor:SetScript("OnEvent", close)
+    editor:SetScript("OnHide", function()
+        editor.commit = nil
+        input:ClearFocus()
+    end)
+    return editor
+end
+
+local noteEditor
+function MythicPlus.EditNote(wave, value, commit)
+    noteEditor = noteEditor or createNoteEditor()
+    noteEditor.commit = commit
+    noteEditor.title:SetText(("MDT · 第 %d 波备注"):format(wave))
+    noteEditor.input:SetText(value or "")
+    noteEditor:Show()
+    noteEditor.input:SetFocus()
+    noteEditor.input:SetCursorPosition(0)
+    noteEditor.scroll:SetVerticalScroll(0)
+end
+
+local function createNotes(card)
+    local notes = CreateFrame("Button", nil, card)
+    notes:SetPoint("TOP", 0, -137)
+    notes:SetSize(contentWidth, 36)
+    notes.label = text(notes, 13, "TOPLEFT", 0, -2)
+    notes.label:SetWidth(contentWidth)
+    notes.label:SetJustifyH("LEFT")
+    notes.label:SetWordWrap(true)
+    notes.label:SetNonSpaceWrap(true)
+    notes:RegisterEvent("PLAYER_REGEN_DISABLED")
+    notes:RegisterEvent("PLAYER_REGEN_ENABLED")
+    notes:SetScript("OnEvent", function(self, event)
+        local combat = event == "PLAYER_REGEN_DISABLED"
+        self:EnableMouse(not combat and self.key ~= nil)
+        if not self.value then self.label:SetText(not combat and self.key and "点击添加备注" or "") end
+    end)
+    notes:SetScript("OnClick", function(self)
+        if InCombatLockdown() or not self.key then return end
+        addon.WaveNotes.EditPanel(self)
+    end)
+    return notes
+end
+
+function MythicPlus.ShowWaveNote(card, key, wave, value)
+    local notes = card.notes
+    if notes.key == key and notes.value == value and notes.ready then return end
+    notes.key, notes.wave, notes.value, notes.ready = key, wave, value, true
+    local editable = key ~= nil and not InCombatLockdown()
+    notes:EnableMouse(editable)
+    if value then
+        notes.label:SetTextColor(1, 1, 1)
+        notes.label:SetText((value:gsub("|", "||")))
+    else
+        notes.label:SetTextColor(.65, .65, .65)
+        notes.label:SetText(editable and "点击添加备注" or "")
+    end
+    local height = math.max(36, math.ceil(notes.label:GetStringHeight()) + 4)
+    notes:SetHeight(height)
+    card:SetHeight(154 + height)
+end
+
 -- A separate, full-width card. Keep the dungeon frame's own height unchanged.
 function MythicPlus.CreateWavePanel(panel, onClick)
     local card = CreateFrame("Frame", nil, panel, "BackdropTemplate")
@@ -421,9 +526,7 @@ function MythicPlus.CreateWavePanel(panel, onClick)
     card.monsters.slots = {}
     card.monsters.percent = text(card.monsters, 12, "RIGHT", -5, 0, gold)
     card.signalLine = divider(card, 125, false)
-    card.notes = CreateFrame("Frame", nil, card)
-    card.notes:SetSize(contentWidth, 36)
-    card.notes:SetPoint("TOP", 0, -137)
+    card.notes = createNotes(card)
     return card
 end
 
