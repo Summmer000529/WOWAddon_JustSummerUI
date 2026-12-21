@@ -18,4 +18,5 @@ MDTRoute/Route.lua
 MDTRoute/Tracker.lua
 MDTRoute/Controls.lua
 MDTRoute/Notes.lua
+MinimapIcons.lua
 Settings.lua
