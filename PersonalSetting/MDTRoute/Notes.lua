@@ -7,10 +7,9 @@ local function selected(dungeon)
     local db = api and api.GetDB and api:GetDB()
     if not db or not db.presets or not db.currentPreset then return end
     dungeon = dungeon or db.currentDungeonIdx
-    local presets = db.presets[dungeon]
-    local preset = presets and presets[db.currentPreset[dungeon] or 1]
+    local preset, id = addon.RoutePreset(db, dungeon)
     if preset and type(preset.value) == "table" and preset.value.pulls then
-        return preset, dungeon, db.currentPreset[dungeon] or 1
+        return preset, dungeon, id
     end
 end
 

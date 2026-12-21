@@ -1,11 +1,38 @@
 local _, addon = ...
 
+-- Instance IDs work before inserting a key. Only send season two to the overlay.
+local instances = {
+    [1762]=17, [1877]=20, [2521]=42, [2813]=160,
+    [2825]=161, [2859]=162, [2923]=163, [2993]=164,
+}
+addon.OverlayDungeons = {}
+for _, index in pairs(instances) do addon.OverlayDungeons[index] = true end
+
+function addon.RoutePreset(db, index)
+    local presets = db.presets[index] or {}
+    local id = db.currentPreset[index] or 1
+    local preset = presets[id]
+    if preset and type(preset.value) == "table" then return preset, id end
+    -- Imported routes may be stored at index 2 before MDT first opens this dungeon.
+    local only
+    for key, item in pairs(presets) do
+        if type(key) == "number" and type(item) == "table" and type(item.value) == "table"
+            and type(item.value.pulls) == "table" and #item.value.pulls > 0 then
+            if only then return end
+            only = key
+        end
+    end
+    if only then return presets[only], only end
+end
+
 local function dungeonIndex(api, db)
     local map = C_ChallengeMode.GetActiveChallengeMapID()
     local zone, kind, _, _, _, _, _, instanceID = GetInstanceInfo()
     if issecretvalue(map) or issecretvalue(zone) or issecretvalue(kind) then return end
     if map == 0 then map = nil end
-    if not map and kind == "party" and not issecretvalue(instanceID) and instanceID == 1877 then return 20 end
+    if not map and kind == "party" and not issecretvalue(instanceID) and instances[instanceID] then
+        return instances[instanceID]
+    end
     if not map and kind ~= "party" then return db.currentDungeonIdx end
     for index, data in pairs(addon.RouteCatalog) do
         if map == data.mapID then return index end
@@ -22,7 +49,7 @@ local function byIndex(a, b)
 end
 
 local function parsePull(data, source, number)
-    local pull = {entries = {}, monsters = {}, points = 0, boss = false}
+    local pull = {entries = {}, monsters = {}, points = 0, boss = false, skipped = 0}
     for key, clones in pairs(source) do
         local index = tonumber(key)
         if index then
@@ -30,18 +57,21 @@ local function parsePull(data, source, number)
             if type(clones) ~= "table" then return nil, "波次数据格式异常。" end
             for _, clone in pairs(clones) do
                 local group = enemy and enemy.groups[clone]
-                if not group then
+                if not enemy or type(clone) ~= "number" then
                     return nil, ("第 %d 波找不到怪物 %d 的刷新点 %s，请核对 MDT 版本和路线。"):format(
                         number, index, tostring(clone))
                 end
-                -- Some spawns award more forces than other copies of the same NPC.
-                local points = enemy.overrides and enemy.overrides[clone] or enemy.count
-                pull.entries[#pull.entries + 1] = {
-                    enemyIndex = index, clone = clone, group = group, points = points,
-                    id = enemy.id, name = enemy.name, level = enemy.level, boss = enemy.boss,
-                }
-                pull.points = pull.points + points
-                if enemy.boss then pull.boss = true end
+                if group == nil then
+                    pull.skipped = pull.skipped + 1
+                else
+                    local points = enemy.overrides and enemy.overrides[clone] or enemy.count
+                    pull.entries[#pull.entries + 1] = {
+                        enemyIndex = index, clone = clone, group = group, points = points,
+                        id = enemy.id, name = enemy.name, level = enemy.level, boss = enemy.boss,
+                    }
+                    pull.points = pull.points + points
+                    if enemy.boss then pull.boss = true end
+                end
             end
         end
     end
@@ -77,8 +107,7 @@ function addon.ReadRoute()
     local index = dungeonIndex(api, db)
     local data = addon.RouteCatalog[index]
     if not data then return nil, "当前副本没有可用的 MDT 刷新点索引。" end
-    local presetID = db.currentPreset[index] or 1
-    local preset = db.presets[index] and db.presets[index][presetID]
+    local preset, presetID = addon.RoutePreset(db, index)
     local value = preset and preset.value
     if not value or type(value.pulls) ~= "table" then return nil, "请先在 MDT 中选择路线。" end
     if value.currentDungeonIdx and value.currentDungeonIdx ~= index then
@@ -87,7 +116,7 @@ function addon.ReadRoute()
     local route = {
         dungeon = api:GetDungeonName(index), mapID = data.mapID, presetID = presetID, uid = preset.uid,
         preset = preset, dungeonIndex = index,
-        name = preset.text or "未命名路线", total = data.total, pulls = {}, points = 0, count = 0,
+        name = preset.text or "未命名路线", total = data.total, pulls = {}, points = 0, count = 0, skipped = 0,
     }
     for number, source in ipairs(value.pulls) do
         if type(source) ~= "table" then return nil, "MDT 波次格式异常。" end
@@ -95,6 +124,7 @@ function addon.ReadRoute()
         if not pull then return nil, err end
         route.points = route.points + pull.points
         route.count = route.count + #pull.entries
+        route.skipped = route.skipped + pull.skipped
         pull.dungeonIndex = index
         pull.source = source
         pull.cumulative = route.points
@@ -129,6 +159,7 @@ function addon.RouteCommand(args)
     local route, err = addon.ReadRoute()
     if not route then return print(err) end
     local version = C_AddOns.GetAddOnMetadata("MythicDungeonTools", "Version")
+    if route.skipped > 0 then print("已跳过失效刷新点", route.skipped) end
     if version ~= addon.RouteCatalogVersion then
         print("MDT 版本与刷新点索引不一致，怪物和点数可能有误。索引版本", addon.RouteCatalogVersion)
     end

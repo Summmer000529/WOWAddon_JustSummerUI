@@ -16,12 +16,13 @@ end
 
 local function restore()
     if not replaced then return end
-    local module, first, list = replaced.module, replaced.first, replaced.list
+    local module, first, list, stage = replaced.module, replaced.first, replaced.list, replaced.stage
     restoreProgressBars()
     replaced = nil
     first:SetHeight(first.height)
     if first.used then first:Show() end
     if list and list.used then list:Show() end
+    if stage and stage.used then stage:Show() end
     module:ClearHeightModifier(modifier)
 end
 
@@ -43,6 +44,10 @@ local function hasWidgets(block)
     return widgets and widgets:GetNumWidgetsShowing() > 0
 end
 
+local function visible(block)
+    return block and block.used and block:IsShown()
+end
+
 local function heightOf(panel)
     local card = panel.waveBar
     return panel:GetHeight() + (card and card:IsShown() and card:GetHeight() or 0)
@@ -53,17 +58,22 @@ local function layout()
     if not active then return end
     local settings = PersonalSettingDB.mythicPlus
     local scale = settings.scale
-    local first = module and module[isKey and "ChallengeModeBlock" or "StageBlock"]
-    if not settings.replace or not first or not module.parentContainer then
+    if not settings.replace or not module then
         return standalone(active, scale)
     end
-    if module:IsCollapsed() or module.parentContainer:IsCollapsed() or module:IsSliding() then
+    if module:IsCollapsed() or (module.parentContainer and module.parentContainer:IsCollapsed()) or module:IsSliding() then
         active:Hide()
         return
     end
-    if not first.used or not module:IsShown() or not first:IsShown()
-        or hasWidgets(first) or hasWidgets(module.TopWidgetContainerBlock)
-        or hasWidgets(module.BottomWidgetContainerBlock) then
+    -- The challenge block, stage and objectives become available independently.
+    -- Use the first available block even when no timer or criteria exist yet.
+    local first = isKey and module.ChallengeModeBlock or module.StageBlock
+    local stage = isKey and module.StageBlock
+    if not visible(stage) then stage = nil end
+    if isKey and not visible(first) then first = stage or module.ObjectivesBlock end
+    if not visible(first) or not module:IsShown() or (not isKey and
+        (not module.parentContainer or hasWidgets(first) or hasWidgets(module.TopWidgetContainerBlock)
+        or hasWidgets(module.BottomWidgetContainerBlock))) then
         return standalone(active, scale)
     end
     if not isKey and C_Scenario and select(10, C_Scenario.GetInfo()) ~= LE_SCENARIO_TYPE_USE_DUNGEON_DISPLAY then
@@ -73,7 +83,8 @@ local function layout()
     -- Place the panel inside the collapsible contents. Anchor it to the original
     -- block so Blizzard still owns the header, module order and all other quests.
     local list = coversList and module.ObjectivesBlock
-    if not (list and list.used and list:IsShown()) then list = nil end
+    if list == first or not visible(list) then list = nil end
+    if stage == first then stage = nil end
     active:SetParent(module.ContentsFrame)
     active:ClearAllPoints()
     active:SetClampedToScreen(false)
@@ -83,6 +94,10 @@ local function layout()
 
     local height = heightOf(active) * scale
     local delta = height - first.height
+    if stage then
+        delta = delta - stage.height + module.fromBlockOffsetY
+        stage:Hide()
+    end
     if list then
         delta = delta - list.height + module.fromBlockOffsetY
         list:Hide()
@@ -90,10 +105,11 @@ local function layout()
     first:Hide()
     first:SetHeight(height)
     module:SetHeightModifier(modifier, delta)
-    replaced = { module = module, first = first, list = list }
-    if isKey and list and module.usedProgressBars then
+    replaced = { module = module, first = first, list = list, stage = stage }
+    if isKey and module.usedProgressBars then
         for line, bar in pairs(module.usedProgressBars) do
-            if line.parentBlock == list and bar.used and bar:IsShown() then
+            local block = line.parentBlock
+            if block and (block == first or block == list or block == stage) and bar.used and bar:IsShown() then
                 replaced.hiddenBars = replaced.hiddenBars or {}
                 replaced.hiddenBars[line] = bar
                 bar:Hide()
@@ -127,7 +143,8 @@ function MythicPlus.RefreshTracker()
 end
 
 function MythicPlus.DisplayPanel(panel, key, covered)
-    if active == panel and coversList == covered and panelHeight == heightOf(panel) then return end
+    if active == panel and isKey == key and coversList == covered
+        and panelHeight == heightOf(panel) then return end
     if active and active ~= panel then active:Hide() end
     active, isKey, coversList = panel, key, covered
     panelHeight = heightOf(panel)

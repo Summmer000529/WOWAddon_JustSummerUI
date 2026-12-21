@@ -91,7 +91,10 @@ end
 -- Only the chosen route and presentation state are encoded, never unit or combat data.
 function W.Packet(route, current, nextWave, settings)
     local hash = route.signature
-    local bytes = {1, route.mapID, math.floor(hash / 65536), math.floor(hash / 256) % 256,
+    -- Keep Temple's v1 packet. v2 uses the single-byte MDT index for larger map IDs.
+    local temple = route.mapID == 250
+    local bytes = {temple and 1 or 2, temple and 250 or route.dungeonIndex,
+        math.floor(hash / 65536), math.floor(hash / 256) % 256,
         hash % 256, current, nextWave, settings.mode, settings.theme, settings.radius, settings.opacity}
     local check = 0
     for _, value in ipairs(bytes) do check = (check * 31 + value) % 256 end
@@ -177,7 +180,7 @@ function W.Show(panel, run)
     bar.text:SetText(label)
     M.ShowWaveMonsters(bar.monsters, valid, route.total)
     addon.WaveNotes.Show(bar, route, valid and wave)
-    if not valid or route.mapID ~= 250 or #route.pulls > 255 then
+    if not valid or not addon.OverlayDungeons[route.dungeonIndex] or #route.pulls > 255 then
         bar.strip:Hide()
         return
     end
@@ -254,6 +257,6 @@ function W.Setup(page)
     help:SetPoint("TOPLEFT", 16, -280)
     help:SetWidth(455)
     help:SetJustifyH("LEFT")
-    help:SetText("点击选项切换。普通地下城手动切波，大秘境可点击手动或自动切换。\n双波显示当前与下一波。彩点需要启动神庙定位程序。\n底部色带用来同步设置，请保持可见。快捷键可在游戏按键设置中绑定。")
+    help:SetText("点击选项切换。普通地下城手动切波，大秘境可点击手动或自动切换。\n双波显示当前与下一波。彩点需要启动小地图定位程序。\n标题旁的色块用来同步设置，请保持可见。快捷键可在游戏按键设置中绑定。")
     page:SetScript("OnShow", function() for _, refresh in ipairs(buttons) do refresh(false) end end)
 end

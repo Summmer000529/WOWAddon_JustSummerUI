@@ -44,9 +44,9 @@ local function readForces()
 end
 
 local function displayProgress()
-    MythicPlus.SetKeyBosses(panel, run.visibleBosses)
+    MythicPlus.SetKeyBosses(panel, run.visibleBosses or run.bosses)
     addon.Waves.Show(panel, run)
-    MythicPlus.DisplayPanel(panel, true, run.visibleBosses ~= nil and not run.needForces)
+    MythicPlus.DisplayPanel(panel, true, true)
 end
 
 local function updateForces()
@@ -89,6 +89,7 @@ end
 
 local function updateTime()
     -- World elapsed time already includes deaths. Do not add timeLost a second time.
+    local waiting = run.timerID == nil
     local elapsed = run.timerID and elapsedTime(run.timerID)
     if not elapsed then
         for _, id in ipairs({ GetWorldElapsedTimers() }) do
@@ -105,6 +106,7 @@ local function updateTime()
         run.remaining = remaining
         MythicPlus.SetTime(panel, remaining, run.limit)
     end
+    if waiting then MythicPlus.RefreshTracker() end
 end
 
 local function updateHeader()
@@ -120,21 +122,25 @@ local function updateHeader()
     MythicPlus.SetDungeon(panel, run.name, level, affixes)
 end
 
+local function preparePanel(name)
+    if not panel then panel = MythicPlus.CreatePanel(UIParent) end
+    if panel.waveBar then panel.waveBar:Hide() end
+    MythicPlus.SetKeyBosses(panel, nil)
+    MythicPlus.SetDungeon(panel, name, "--", {})
+    MythicPlus.SetTime(panel, nil)
+    MythicPlus.SetForces(panel, nil)
+    MythicPlus.SetDeaths(panel, nil)
+end
+
 local function loadDungeon()
     local id = challenge.GetActiveChallengeMapID()
     if not id or id == 0 then return end
     local name, _, limit = challenge.GetMapUIInfo(id)
     if not name or not limit or limit <= 0 then return end
     run.mapID, run.limit, run.name = id, limit, name
-    if not panel then
-        panel = MythicPlus.CreatePanel(UIParent)
-    end
-    MythicPlus.SetDungeon(panel, name, "--", {})
+    preparePanel(name)
     run.needAffixes = true
     updateHeader()
-    MythicPlus.SetTime(panel, nil)
-    MythicPlus.SetForces(panel, nil)
-    MythicPlus.SetDeaths(panel, nil)
     updateDeaths()
     addon.PullTracker.Load(run)
     updateForces()
@@ -155,13 +161,13 @@ local function tick(_, delta)
         -- The start event may arrive before the map or keystone is available.
         run.attempts = run.attempts + 1
         if challenge.IsChallengeModeActive() then loadDungeon() end
-        if not run.limit and run.attempts >= 75 then stop() end
+        if not run.limit and run.attempts >= 75 and not challenge.IsChallengeModeActive() then stop() end
         return
     end
     updateTime()
     run.ticks = run.ticks + 1
     if run.ticks % 5 == 0 then
-        if run.needForces then updateForces() end
+        if run.needForces or not run.visibleBosses then updateForces() end
         if run.needDeaths then updateDeaths() end
         if run.needAffixes and run.ticks <= 75 then updateHeader() end
     end
@@ -173,6 +179,10 @@ local function start()
     run = { delay = 0, attempts = 0, ticks = 0, bosses = {} }
     events:SetScript("OnUpdate", tick)
     if challenge.IsChallengeModeActive() then loadDungeon() end
+    if not run.limit and PersonalSettingDB.mythicPlus.replace then
+        preparePanel(readable(GetInstanceInfo()) or "大秘境")
+        MythicPlus.DisplayPanel(panel, true, true)
+    end
 end
 
 local function complete()
