@@ -127,8 +127,9 @@ local function create(panel)
     local bar = M.CreateWavePanel(panel, W.Command)
     local strip = CreateFrame("Frame", nil, bar)
     bar.strip = strip
-    strip:SetSize(144, 4)
-    strip:SetPoint("CENTER", bar.signalLine, "CENTER")
+    -- 36 symbols in row-major order, two physical pixels per side.
+    strip:SetSize(24, 6)
+    strip:SetPoint("LEFT", bar.title, "RIGHT", 8, 0)
     strip:SetScript("OnShow", fit)
     strip:SetScript("OnUpdate", function(self, elapsed)
         self.delay = (self.delay or 0) + elapsed
@@ -139,8 +140,8 @@ local function create(panel)
     end)
     for i = 1,36 do
         local cell = strip:CreateTexture(nil, "ARTWORK")
-        cell:SetSize(4,4)
-        cell:SetPoint("LEFT", (i-1)*4, 0)
+        cell:SetSize(2, 2)
+        cell:SetPoint("TOPLEFT", ((i-1)%12)*2, -math.floor((i-1)/12)*2)
         strip[i] = cell
     end
     panel.waveBar = bar
@@ -183,7 +184,11 @@ function W.Show(panel, run)
     local cells = W.Packet(route, wave, settings.mode == 1 and following or 0, settings)
     fit(bar.strip)
     for i, value in ipairs(cells) do
-        bar.strip[i]:SetColorTexture(math.floor(value/4), math.floor(value/2)%2, value%2, 1)
+        -- The three locator cells need more contrast than the payload.
+        local high = i <= 3 and .88 or .72
+        local low = .18
+        bar.strip[i]:SetColorTexture(value >= 4 and high or low,
+            value % 4 >= 2 and high or low, value % 2 == 1 and high or low, 1)
     end
     bar.strip:Show()
 end

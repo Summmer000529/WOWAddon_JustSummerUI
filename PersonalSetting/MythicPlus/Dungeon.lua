@@ -93,37 +93,34 @@ function MythicPlus.MatchObjectives(bosses, key)
     if #matches > 0 and (key or #matches == #bosses) then return matches end
 end
 
-local function stepProgress()
+local function nextObjective()
     local step = C_ScenarioInfo.GetScenarioStepInfo()
     local total = step and readable(step.numCriteria) or 0
-    local done, nextGoal = 0, nil
     for i = 1, total do
         local info = C_ScenarioInfo.GetCriteriaInfo(i)
-        if info and readable(info.completed) then
-            done = done + 1
-        elseif info and not nextGoal then
-            nextGoal = readable(info.description)
+        if info and not readable(info.completed) then
+            local description = readable(info.description)
+            if description then return description end
         end
     end
-    return done, total, nextGoal or (step and readable(step.title)) or "暂无可用的首领信息"
+    return (step and readable(step.title)) or "暂无可用的首领信息"
 end
 
 local function refresh()
     local bosses = instance.bosses
     if #bosses == 0 then MythicPlus.ReadBosses(bosses, instance.mapID) end
     local covered = MythicPlus.MatchObjectives(bosses, false)
-    local done, total, objective = 0, #bosses, nil
-    if total == 0 then
-        done, total, objective = stepProgress()
+    local objective
+    if #bosses == 0 then
+        objective = nextObjective()
     else
         for _, boss in ipairs(bosses) do
             if instance.kills[boss.encounterID] or readable(journal.IsEncounterComplete(boss.id)) then
                 boss.defeated = true
             end
-            if boss.defeated then done = done + 1 end
         end
     end
-    MythicPlus.ShowDungeon(panel, instance.name, instance.difficulty, bosses, done, total, objective)
+    MythicPlus.ShowDungeon(panel, instance.name, instance.difficulty, bosses, objective)
     if not instance.route then addon.PullTracker.Load(instance) end
     addon.Waves.Show(panel, instance)
     MythicPlus.DisplayPanel(panel, false, covered ~= nil)

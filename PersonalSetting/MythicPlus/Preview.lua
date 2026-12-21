@@ -120,7 +120,7 @@ function MythicPlus.SetupPreview(page)
             local data = sampleData()
             dungeonPanel = MythicPlus.CreateDungeonPanel(host)
             dungeonPanel:SetPoint("CENTER")
-            MythicPlus.ShowDungeon(dungeonPanel, data.name, "英雄", data.bosses, 2, #data.bosses)
+            MythicPlus.ShowDungeon(dungeonPanel, data.name, "英雄", data.bosses)
             dungeonPanel:SetScale(PersonalSettingDB.mythicPlus.scale)
         elseif show and not dungeonMode and not panel then
             local data = sampleData()

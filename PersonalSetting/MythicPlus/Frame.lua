@@ -7,6 +7,7 @@ local skull = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 local maskPath = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local journalSheet = "Interface\\EncounterJournal\\UI-EncounterJournalTextures"
 local contentWidth = 208
+local titleSize, bodySize = 19, 18
 local keyHeight, keyBossHeight = 158, 210
 
 local function text(parent, size, point, x, y, color)
@@ -53,23 +54,42 @@ local function decorateFrame(panel)
     surface:SetPoint("TOPLEFT", 8, -8)
     surface:SetPoint("BOTTOMRIGHT", -8, 8)
     surface:SetColorTexture(0.035, 0.05, 0.08, 0.96)
-    local span = atlas.bottomTexCoord - atlas.topTexCoord
-    local function slice(offset, height, top, bottom)
-        local part = panel:CreateTexture(nil, "BORDER")
-        part:SetPoint("TOP", 0, -offset)
-        part:SetSize(panel:GetWidth(), height)
+    -- The timer atlas has a dark band inside its lower rim. Sample only
+    -- the clean interior for the fill, keeping the original corner art.
+    local width = panel:GetWidth()
+    local height = width * atlas.height / atlas.width
+    local u = (atlas.rightTexCoord - atlas.leftTexCoord) / width
+    local v = (atlas.bottomTexCoord - atlas.topTexCoord) / height
+    local function piece(layer, left, right, top, bottom)
+        local part = panel:CreateTexture(nil, layer)
         part:SetTexture(file)
-        part:SetTexCoord(atlas.leftTexCoord, atlas.rightTexCoord,
-            atlas.topTexCoord + span * top, atlas.topTexCoord + span * bottom)
+        part:SetTexCoord(atlas.leftTexCoord + left*u, atlas.leftTexCoord + right*u,
+            atlas.topTexCoord + top*v, atlas.topTexCoord + bottom*v)
         return part
     end
-    local cap = math.floor(panel:GetWidth() * atlas.height / atlas.width * 0.4)
-    slice(0, cap, 0, 0.4)
-    local middle = slice(cap, panel:GetHeight() - 2 * cap, 0.4, 0.6)
-    middle:SetPoint("BOTTOM", 0, cap)
-    local bottom = slice(panel:GetHeight() - cap, cap, 0.6, 1)
-    bottom:ClearAllPoints()
+    local corner, rim, trim = 24, 10, 3
+    local fill = piece("BORDER", corner, width-corner, 32, height-32)
+    fill:SetPoint("TOPLEFT", corner, -rim)
+    fill:SetPoint("BOTTOMRIGHT", -corner, rim)
+    local top = piece("BORDER", corner, width-corner, trim, trim+rim)
+    top:SetSize(width-2*corner, rim)
+    top:SetPoint("TOP")
+    local bottom = piece("BORDER", corner, width-corner, height-trim-rim, height-trim)
+    bottom:SetSize(width-2*corner, rim)
     bottom:SetPoint("BOTTOM")
+    for _, side in ipairs({"LEFT", "RIGHT"}) do
+        local x = side == "LEFT" and 0 or width-corner
+        local upper = piece("BORDER", x, x+corner, trim, trim+corner)
+        upper:SetSize(corner, corner)
+        upper:SetPoint("TOP"..side)
+        local lower = piece("BORDER", x, x+corner, height-trim-corner, height-trim)
+        lower:SetSize(corner, corner)
+        lower:SetPoint("BOTTOM"..side)
+        local edge = piece("BORDER", x, x+corner, trim+corner, height-trim-corner)
+        edge:SetWidth(corner)
+        edge:SetPoint("TOP"..side, 0, -corner)
+        edge:SetPoint("BOTTOM"..side, 0, corner)
+    end
 end
 
 local function divider(panel, y, ornate)
@@ -271,7 +291,7 @@ local function createShell(parent, height)
     decorateFrame(panel)
     divider(panel, 37, true)
     panel.bossSlots = {}
-    panel.title = text(panel, 15, "TOP", 0, -16, gold)
+    panel.title = text(panel, titleSize, "TOP", 0, -13, gold)
     panel.title:SetWidth(contentWidth)
     panel.title:SetMaxLines(1)
     return panel
@@ -336,8 +356,8 @@ local function monsterSlot(row)
     slot.face:SetPoint("TOPLEFT", 1.5, -1.5)
     slot.face:SetPoint("BOTTOMRIGHT", -1.5, 1.5)
     circle(slot, slot.face)
-    slot.count = text(slot, 11, "BOTTOMRIGHT", 1, -2)
-    slot.more = text(slot, 12, "CENTER", 0, 0, gold)
+    slot.count = text(slot, 14, "BOTTOMRIGHT", 1, -3)
+    slot.more = text(slot, 14, "CENTER", 0, 0, gold)
     return slot
 end
 
@@ -346,8 +366,9 @@ function MythicPlus.ShowWaveMonsters(row, pull, total)
     row.pull, row.total = pull, total
     local mobs = pull and pull.monsters or {}
     local shown = math.min(#mobs, 7)
-    local size = math.min(26, math.floor(146 / math.max(1, shown)) - 1)
     row.percent:SetText(pull and ("%.1f%%"):format(100 * pull.cumulative / total) or "")
+    local room = contentWidth - 17 - math.ceil(row.percent:GetStringWidth())
+    local size = math.min(26, math.floor(room / math.max(1, shown)) - 1)
     for i = 1, math.max(shown, #row.slots) do
         local slot = row.slots[i] or monsterSlot(row)
         row.slots[i] = slot
@@ -447,7 +468,7 @@ local function createNotes(card)
     local notes = CreateFrame("Button", nil, card)
     notes:SetPoint("TOP", 0, -137)
     notes:SetSize(contentWidth, 36)
-    notes.label = text(notes, 13, "TOPLEFT", 0, -2)
+    notes.label = text(notes, bodySize, "TOPLEFT", 0, -2)
     notes.label:SetWidth(contentWidth)
     notes.label:SetJustifyH("LEFT")
     notes.label:SetWordWrap(true)
@@ -490,7 +511,8 @@ function MythicPlus.CreateWavePanel(panel, onClick)
     card:SetSize(panel:GetWidth(), 190)
     card:SetPoint("TOP", panel, "BOTTOM", 0, 0)
     decorateFrame(card)
-    text(card, 15, "TOPLEFT", 21, -16, gold):SetText("MDT")
+    card.title = text(card, titleSize, "TOPLEFT", 21, -13, gold)
+    card.title:SetText("MDT")
     divider(card, 37, true)
 
     local function button(x, y, width, size, command, caption)
@@ -513,19 +535,19 @@ function MythicPlus.CreateWavePanel(panel, onClick)
         b:SetScript("OnClick", function() onClick(command, "") end)
         return b
     end
-    card.mode = button(145, 12, 40, 13, "waves", "双波")
-    card.auto = button(189, 12, 40, 13, "resume", "手动")
-    button(17, 46, 26, 19, "prev", "<")
-    card.text = text(card, 15, "TOP", 0, -50)
-    button(207, 46, 26, 19, "next", ">")
+    card.mode = button(141, 12, 44, 17, "waves", "双波")
+    card.auto = button(187, 12, 44, 17, "resume", "手动")
+    button(17, 46, 26, 21, "prev", "<")
+    card.text = text(card, bodySize, "TOP", 0, -48)
+    button(207, 46, 26, 21, "next", ">")
 
     -- The compact row always follows the selected pull, even in all-pulls mode.
     card.monsters = CreateFrame("Frame", nil, card)
     card.monsters:SetSize(contentWidth, 37)
     card.monsters:SetPoint("TOP", 0, -77)
     card.monsters.slots = {}
-    card.monsters.percent = text(card.monsters, 12, "RIGHT", -5, 0, gold)
-    card.signalLine = divider(card, 125, false)
+    card.monsters.percent = text(card.monsters, 16, "RIGHT", -5, 0, gold)
+    divider(card, 123, true)
     card.notes = createNotes(card)
     return card
 end
@@ -534,7 +556,7 @@ function MythicPlus.SetKeyBosses(panel, bosses, pullText)
     local shown = bosses and #bosses > 0
     local extra = pullText and 22 or 0
     if pullText and not panel.pullLabel then
-        panel.pullLabel = text(panel, 13, "TOP", 0, -146, gold)
+        panel.pullLabel = text(panel, bodySize, "TOP", 0, -146, gold)
         panel.pullLabel:SetWidth(contentWidth)
         panel.pullLabel:SetMaxLines(1)
     end
@@ -551,24 +573,17 @@ function MythicPlus.SetKeyBosses(panel, bosses, pullText)
 end
 
 function MythicPlus.CreateDungeonPanel(parent)
-    local panel = createShell(parent, 148)
-    panel.difficulty = text(panel, 15, "TOPLEFT", 21, -46, gold)
-    panel.progress = text(panel, 15, "TOPRIGHT", -21, -46)
-    panel.bar = bar(panel, -71)
-    panel.bar:SetStatusBarColor(0.19, 0.78, 0.51)
-    panel.objective = text(panel, 13, "BOTTOM", 0, 27)
+    local panel = createShell(parent, 126)
+    panel.difficulty = text(panel, bodySize, "TOPLEFT", 21, -44, gold)
+    panel.objective = text(panel, bodySize, "BOTTOM", 0, 22)
     panel.objective:SetWidth(contentWidth)
     panel.objective:SetMaxLines(2)
     return panel
 end
 
-function MythicPlus.ShowDungeon(panel, name, difficulty, bosses, done, total, objective)
+function MythicPlus.ShowDungeon(panel, name, difficulty, bosses, objective)
     panel.title:SetText(name)
     panel.difficulty:SetText(difficulty)
-    local label = #bosses > 0 and "首领" or "目标"
-    panel.progress:SetText(total > 0 and string.format("%s %d/%d", label, done, total) or "")
-    panel.bar:SetShown(total > 0)
-    panel.bar:SetValue(total > 0 and done / total or 0)
     panel.objective:SetText(objective or "")
     showBosses(panel, bosses)
 end
