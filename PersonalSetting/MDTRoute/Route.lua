@@ -8,16 +8,29 @@ local instances = {
 addon.OverlayDungeons = {}
 for _, index in pairs(instances) do addon.OverlayDungeons[index] = true end
 
-function addon.RoutePreset(db, index)
+local function hasSpawns(preset)
+    local value = type(preset) == "table" and preset.value
+    local pulls = type(value) == "table" and value.pulls
+    if type(pulls) ~= "table" then return false end
+    for _, pull in ipairs(pulls) do
+        if type(pull) == "table" then
+            for enemy, clones in pairs(pull) do
+                if tonumber(enemy) and type(clones) == "table" and next(clones) then return true end
+            end
+        end
+    end
+    return false
+end
+
+function addon.RoutePreset(db, index, exact)
     local presets = db.presets[index] or {}
     local id = db.currentPreset[index] or 1
     local preset = presets[id]
-    if preset and type(preset.value) == "table" then return preset, id end
-    -- Imported routes may be stored at index 2 before MDT first opens this dungeon.
+    if exact or hasSpawns(preset) then return preset, id end
+    -- MDT can materialize a default route containing one empty pull on zone-in.
     local only
     for key, item in pairs(presets) do
-        if type(key) == "number" and type(item) == "table" and type(item.value) == "table"
-            and type(item.value.pulls) == "table" and #item.value.pulls > 0 then
+        if type(key) == "number" and hasSpawns(item) then
             if only then return end
             only = key
         end

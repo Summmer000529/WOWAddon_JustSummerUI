@@ -153,15 +153,22 @@ local function stop()
     run = nil
 end
 
+local function inDungeon()
+    local _, kind = GetInstanceInfo()
+    return readable(kind) == "party"
+end
+
 local function tick(_, delta)
     run.delay = run.delay + delta
     if run.delay < 0.2 then return end
     run.delay = 0
+    -- Challenge state can outlive the instance during a loading screen.
+    if not inDungeon() then return stop() end
     if not run.limit then
         -- The start event may arrive before the map or keystone is available.
         run.attempts = run.attempts + 1
         if challenge.IsChallengeModeActive() then loadDungeon() end
-        if not run.limit and run.attempts >= 75 and not challenge.IsChallengeModeActive() then stop() end
+        if not run.limit and run.attempts >= 75 then stop() end
         return
     end
     updateTime()
@@ -173,13 +180,15 @@ local function tick(_, delta)
     end
 end
 
-local function start()
+local function start(countdown)
     stop()
-    if not PersonalSettingDB.mythicPlus.enabled then return end
+    if not PersonalSettingDB.mythicPlus.enabled or not inDungeon() then return end
     run = { delay = 0, attempts = 0, ticks = 0, bosses = {} }
     events:SetScript("OnUpdate", tick)
     if challenge.IsChallengeModeActive() then loadDungeon() end
-    if not run.limit and PersonalSettingDB.mythicPlus.replace then
+    -- Only the start event confirms a countdown. Difficulty 8 alone can also
+    -- describe a completed key while zoning or reloading.
+    if countdown and not run.limit and PersonalSettingDB.mythicPlus.replace then
         preparePanel(readable(GetInstanceInfo()) or "大秘境")
         MythicPlus.DisplayPanel(panel, true, true)
     end
@@ -206,7 +215,7 @@ function MythicPlus.ApplySettings()
 end
 
 for _, event in ipairs({
-    "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "WORLD_STATE_TIMER_START",
+    "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "ZONE_CHANGED_NEW_AREA", "WORLD_STATE_TIMER_START",
     "CHALLENGE_MODE_START", "CHALLENGE_MODE_RESET", "CHALLENGE_MODE_COMPLETED",
     "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE",
     "PLAYER_REGEN_ENABLED",
@@ -218,12 +227,14 @@ events:SetScript("OnEvent", function(_, event)
     if not PersonalSettingDB or not PersonalSettingDB.mythicPlus or not PersonalSettingDB.mythicPlus.enabled then return end
     if event == "PLAYER_LEAVING_WORLD" or event == "CHALLENGE_MODE_RESET" then
         stop()
+    elseif event == "ZONE_CHANGED_NEW_AREA" then
+        if not inDungeon() then stop() end
     elseif event == "PLAYER_ENTERING_WORLD" then
         stop()
         local _, _, difficulty = GetInstanceInfo()
         if difficulty == 8 or challenge.IsChallengeModeActive() then start() end
     elseif event == "CHALLENGE_MODE_START" then
-        start()
+        start(true)
     elseif event == "CHALLENGE_MODE_COMPLETED" then
         complete()
     elseif event == "PLAYER_REGEN_ENABLED" then

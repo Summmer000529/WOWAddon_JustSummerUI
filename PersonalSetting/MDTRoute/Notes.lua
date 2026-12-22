@@ -6,8 +6,10 @@ local function selected(dungeon)
     local api = MythicDungeonToolsAPI
     local db = api and api.GetDB and api:GetDB()
     if not db or not db.presets or not db.currentPreset then return end
+    -- Only the in-game wave panel can fall back to a different route.
+    local exact = dungeon == nil
     dungeon = dungeon or db.currentDungeonIdx
-    local preset, id = addon.RoutePreset(db, dungeon)
+    local preset, id = addon.RoutePreset(db, dungeon, exact)
     if preset and type(preset.value) == "table" and preset.value.pulls then
         return preset, dungeon, id
     end
