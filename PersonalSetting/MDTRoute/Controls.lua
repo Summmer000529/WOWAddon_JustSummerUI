@@ -116,7 +116,7 @@ local function routeCodes(route)
         ranks[index] = lookup
     end
     route.codes = false
-    if route.presetID > 65535 or route.count + #route.pulls - 1 > 320 then return end
+    if route.presetID > 65535 or route.count + #route.pulls - 1 > 5376 then return end
     local codes = {}
     for wave, pull in ipairs(route.pulls) do
         if wave > 1 then codes[#codes+1] = 0 end
@@ -130,23 +130,34 @@ local function routeCodes(route)
     return codes
 end
 
--- One frame carries the entire route. Oversize plans retain the disk protocol.
-function W.Packet(route, current, nextWave, settings)
+-- 24 x 6 physical pixels. Repeat identity and controls on every page.
+local PAGE_SIZE = 21
+function W.Packet(route, current, nextWave, settings, page)
     local codes = routeCodes(route)
     local hash = route.signature
-    -- Keep Temple's v1 packet. v2 uses the single-byte MDT index for larger map IDs.
     local temple = route.mapID == 250
     local bytes = {temple and 1 or 2, temple and 250 or route.dungeonIndex,
         math.floor(hash / 65536), math.floor(hash / 256) % 256,
         hash % 256, current, nextWave, settings.mode, settings.theme, settings.radius, settings.opacity}
-    local check = 0
+    local pages = 1
     if codes then
-        bytes[1], bytes[2] = 3, route.dungeonIndex
+        pages = math.max(1, math.ceil(#codes / PAGE_SIZE))
+        page = (page or 0) % pages
+        bytes[1], bytes[2] = 5, route.dungeonIndex
         bytes[12], bytes[13] = math.floor(route.presetID / 256), route.presetID % 256
         bytes[14], bytes[15] = math.floor(#codes / 256), #codes % 256
+        -- New local presets may not yet have a UID. Never mutate MDT to assign one.
+        local uid = type(route.uid) == "string" and route.uid or ""
+        for i = 1, 11 do bytes[15+i] = uid:byte(i) or 0 end
+        bytes[27] = page
     end
-    for _, value in ipairs(bytes) do check = (check * 31 + value) % 4096 end
-    if not codes then bytes[12] = check % 256 end
+    local check = 0
+    if codes then
+        for _, value in ipairs(bytes) do check = (check * 257 + value) % 65521 end
+    else
+        for _, value in ipairs(bytes) do check = (check * 31 + value) % 256 end
+        bytes[12] = check
+    end
     local cells, buffer, bits = {3,5,3}, 0, 0
     for _, byte in ipairs(bytes) do
         buffer, bits = buffer * 256 + byte, bits + 8
@@ -157,18 +168,18 @@ function W.Packet(route, current, nextWave, settings)
         end
     end
     if codes then
-        for _, code in ipairs(codes) do check = (check * 31 + code) % 4096 end
-        for shift = 9, 0, -3 do cells[#cells+1] = math.floor(check / 2^shift) % 8 end
-    end
-    cells[#cells + 1] = 6
-    if codes then
-        for _, code in ipairs(codes) do
+        for i = 1, PAGE_SIZE do
+            local code = codes[page * PAGE_SIZE + i] or 0
+            check = (check * 257 + code) % 65521
             cells[#cells+1] = math.floor(code / 64)
             cells[#cells+1] = math.floor(code / 8) % 8
             cells[#cells+1] = code % 8
         end
+        for shift = 15, 0, -3 do cells[#cells+1] = math.floor(check / 2^shift) % 8 end
+    else
+        cells[#cells+1] = 6
     end
-    return cells
+    return cells, pages
 end
 
 local function fit(strip)
@@ -200,14 +211,64 @@ local function fit(strip)
     end
 end
 
+-- v5: four red levels and two blue levels. Green balances linear sRGB
+-- luminance to match gray 60, so page changes mostly shift hue.
+local quietColors = {
+    {36,67,44}, {36,64,76}, {52,63,44}, {52,60,76},
+    {68,59,44}, {68,55,76}, {84,52,44}, {84,48,76},
+}
+
+local function paintPage(strip)
+    local cells, pages = W.Packet(strip.route, strip.wave, strip.following, PersonalSettingDB.waves, strip.page)
+    strip.pages = pages
+    local step = #cells == 36 and 2 or 1
+    local cols = 24 / step
+    for i = #cells+1, strip.used or 0 do strip[i]:Hide() end
+    strip.used = #cells
+    for i, value in ipairs(cells) do
+        local cell = strip[i]
+        if not cell then
+            cell = strip:CreateTexture(nil, "ARTWORK")
+            strip[i] = cell
+        end
+        if cell.step ~= step then
+            cell.step = step
+            cell.symbol = nil
+            cell:ClearAllPoints()
+            cell:SetSize(step, step)
+            cell:SetPoint("TOPLEFT", ((i-1)%cols)*step, -math.floor((i-1)/cols)*step)
+        end
+        if cell.symbol ~= value then
+            cell.symbol = value
+            if step == 1 and i > 6 then
+                local rgb = quietColors[value+1]
+                cell:SetColorTexture(rgb[1]/255, rgb[2]/255, rgb[3]/255, 1)
+            else
+                local high, low = i <= 3 and .88 or .68, i <= 3 and .18 or .32
+                cell:SetColorTexture(value >= 4 and high or low,
+                    value % 4 >= 2 and high or low, value % 2 == 1 and high or low, 1)
+            end
+        end
+        cell:Show()
+    end
+end
+
 local function create(panel)
     local bar = M.CreateWavePanel(panel, W.Command)
     local strip = CreateFrame("Frame", nil, bar)
     bar.strip = strip
-    strip:SetSize(48, 1)
+    strip:SetSize(24, 6)
     strip:SetPoint("LEFT", bar.title, "RIGHT", 8, 0)
     strip:SetScript("OnShow", fit)
     strip:SetScript("OnUpdate", function(self, elapsed)
+        if self.pages and self.pages > 1 then
+            self.elapsed = (self.elapsed or 0) + elapsed
+            if self.elapsed >= .1 then
+                self.elapsed = 0
+                self.page = (self.page + 1) % self.pages
+                paintPage(self)
+            end
+        end
         self.delay = (self.delay or 0) + elapsed
         if self.delay >= .5 then
             self.delay = 0
@@ -251,34 +312,15 @@ function W.Show(panel, run)
         bar.strip:Hide()
         return
     end
-    local cells = W.Packet(route, wave, settings.mode == 1 and following or 0, settings)
     local strip = bar.strip
-    local cols, step = 48, 1
-    if #cells == 36 then cols, step = 12, 2 end
-    strip:SetSize(cols * step, math.ceil(#cells / cols) * step)
-    fit(strip)
-    for i = #cells+1, strip.used or 0 do strip[i]:Hide() end
-    strip.used = #cells
-    for i, value in ipairs(cells) do
-        local cell = strip[i]
-        if not cell then
-            cell = strip:CreateTexture(nil, "ARTWORK")
-            strip[i] = cell
-        end
-        if cell.step ~= step then
-            cell.step = step
-            cell:ClearAllPoints()
-            cell:SetSize(step, step)
-            cell:SetPoint("TOPLEFT", ((i-1)%cols)*step, -math.floor((i-1)/cols)*step)
-        end
-        if cell.symbol ~= value then
-            cell.symbol = value
-            local high, low = i <= 3 and .88 or .72, i <= 3 and .18 or .28
-            cell:SetColorTexture(value >= 4 and high or low,
-                value % 4 >= 2 and high or low, value % 2 == 1 and high or low, 1)
-        end
-        cell:Show()
+    local old = strip.route
+    if not old or old.dungeonIndex ~= route.dungeonIndex or old.uid ~= route.uid
+        or old.presetID ~= route.presetID or old.signature ~= route.signature then
+        strip.page, strip.elapsed = 0, 0
     end
+    strip.route, strip.wave, strip.following = route, wave, settings.mode == 1 and following or 0
+    fit(strip)
+    paintPage(strip)
     bar.strip:Show()
 end
 
