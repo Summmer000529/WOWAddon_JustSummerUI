@@ -88,8 +88,51 @@ function PersonalSettingWaveCommand(command)
     W.Command(command, "")
 end
 
--- Only the chosen route and presentation state are encoded, never unit or combat data.
+-- Match the renderer's sorted (enemy, clone) index for this floor.
+local ranks = {}
+local function sortedKeys(t)
+    local keys = {}
+    for key in pairs(t) do keys[#keys+1] = key end
+    table.sort(keys)
+    return keys
+end
+
+local function routeCodes(route)
+    if route.codes ~= nil then return route.codes end
+    local index = route.dungeonIndex
+    local enemies = addon.RouteCatalog[index].enemies
+    if not ranks[index] then
+        local lookup, n = {}, 0
+        for _, enemy in ipairs(sortedKeys(enemies)) do
+            local positions = enemies[enemy].positions or {}
+            lookup[enemy] = {}
+            for _, clone in ipairs(sortedKeys(positions)) do
+                if (positions[clone][3] or 1) == 1 then
+                    n = n + 1
+                    lookup[enemy][clone] = n
+                end
+            end
+        end
+        ranks[index] = lookup
+    end
+    route.codes = false
+    if route.presetID > 65535 or route.count + #route.pulls - 1 > 320 then return end
+    local codes = {}
+    for wave, pull in ipairs(route.pulls) do
+        if wave > 1 then codes[#codes+1] = 0 end
+        for _, entry in ipairs(pull.entries) do
+            local rank = ranks[index][entry.enemyIndex][entry.clone]
+            if not rank or rank > 511 then return end
+            codes[#codes+1] = rank
+        end
+    end
+    route.codes = codes
+    return codes
+end
+
+-- One frame carries the entire route. Oversize plans retain the disk protocol.
 function W.Packet(route, current, nextWave, settings)
+    local codes = routeCodes(route)
     local hash = route.signature
     -- Keep Temple's v1 packet. v2 uses the single-byte MDT index for larger map IDs.
     local temple = route.mapID == 250
@@ -97,8 +140,13 @@ function W.Packet(route, current, nextWave, settings)
         math.floor(hash / 65536), math.floor(hash / 256) % 256,
         hash % 256, current, nextWave, settings.mode, settings.theme, settings.radius, settings.opacity}
     local check = 0
-    for _, value in ipairs(bytes) do check = (check * 31 + value) % 256 end
-    bytes[12] = check
+    if codes then
+        bytes[1], bytes[2] = 3, route.dungeonIndex
+        bytes[12], bytes[13] = math.floor(route.presetID / 256), route.presetID % 256
+        bytes[14], bytes[15] = math.floor(#codes / 256), #codes % 256
+    end
+    for _, value in ipairs(bytes) do check = (check * 31 + value) % 4096 end
+    if not codes then bytes[12] = check % 256 end
     local cells, buffer, bits = {3,5,3}, 0, 0
     for _, byte in ipairs(bytes) do
         buffer, bits = buffer * 256 + byte, bits + 8
@@ -108,7 +156,18 @@ function W.Packet(route, current, nextWave, settings)
             buffer = buffer % 2^bits
         end
     end
+    if codes then
+        for _, code in ipairs(codes) do check = (check * 31 + code) % 4096 end
+        for shift = 9, 0, -3 do cells[#cells+1] = math.floor(check / 2^shift) % 8 end
+    end
     cells[#cells + 1] = 6
+    if codes then
+        for _, code in ipairs(codes) do
+            cells[#cells+1] = math.floor(code / 64)
+            cells[#cells+1] = math.floor(code / 8) % 8
+            cells[#cells+1] = code % 8
+        end
+    end
     return cells
 end
 
@@ -120,9 +179,24 @@ local function fit(strip)
             scale = scale * width / (UIParent:GetWidth() * UIParent:GetEffectiveScale())
         end
     end
-    if scale and scale > 0 and strip.lastScale ~= scale then
+    if not scale or scale <= 0 then return end
+    if strip.lastScale ~= scale then
         strip.lastScale = scale
         strip:SetScale(1 / scale)
+    end
+    -- Centering an even-height grid on a half-pixel title can duplicate rows.
+    -- Snap the origin once, keeping the title as the relative anchor.
+    local title = strip:GetParent().title
+    local right = title:GetRight()
+    local _, center = title:GetCenter()
+    if issecretvalue(right) or issecretvalue(center) or not right or not center then return end
+    local x, y = right * scale, center * scale
+    local dx = math.floor(x + 8.5) - x
+    local dy = math.floor(y + strip:GetHeight() / 2 + .5) - y
+    if strip.dx ~= dx or strip.dy ~= dy then
+        strip.dx, strip.dy = dx, dy
+        strip:ClearAllPoints()
+        strip:SetPoint("TOPLEFT", title, "RIGHT", dx, dy)
     end
 end
 
@@ -130,8 +204,7 @@ local function create(panel)
     local bar = M.CreateWavePanel(panel, W.Command)
     local strip = CreateFrame("Frame", nil, bar)
     bar.strip = strip
-    -- 36 symbols in row-major order, two physical pixels per side.
-    strip:SetSize(24, 6)
+    strip:SetSize(48, 1)
     strip:SetPoint("LEFT", bar.title, "RIGHT", 8, 0)
     strip:SetScript("OnShow", fit)
     strip:SetScript("OnUpdate", function(self, elapsed)
@@ -141,12 +214,6 @@ local function create(panel)
             fit(self)
         end
     end)
-    for i = 1,36 do
-        local cell = strip:CreateTexture(nil, "ARTWORK")
-        cell:SetSize(2, 2)
-        cell:SetPoint("TOPLEFT", ((i-1)%12)*2, -math.floor((i-1)/12)*2)
-        strip[i] = cell
-    end
     panel.waveBar = bar
     return bar
 end
@@ -185,13 +252,32 @@ function W.Show(panel, run)
         return
     end
     local cells = W.Packet(route, wave, settings.mode == 1 and following or 0, settings)
-    fit(bar.strip)
+    local strip = bar.strip
+    local cols, step = 48, 1
+    if #cells == 36 then cols, step = 12, 2 end
+    strip:SetSize(cols * step, math.ceil(#cells / cols) * step)
+    fit(strip)
+    for i = #cells+1, strip.used or 0 do strip[i]:Hide() end
+    strip.used = #cells
     for i, value in ipairs(cells) do
-        -- The three locator cells need more contrast than the payload.
-        local high = i <= 3 and .88 or .72
-        local low = .18
-        bar.strip[i]:SetColorTexture(value >= 4 and high or low,
-            value % 4 >= 2 and high or low, value % 2 == 1 and high or low, 1)
+        local cell = strip[i]
+        if not cell then
+            cell = strip:CreateTexture(nil, "ARTWORK")
+            strip[i] = cell
+        end
+        if cell.step ~= step then
+            cell.step = step
+            cell:ClearAllPoints()
+            cell:SetSize(step, step)
+            cell:SetPoint("TOPLEFT", ((i-1)%cols)*step, -math.floor((i-1)/cols)*step)
+        end
+        if cell.symbol ~= value then
+            cell.symbol = value
+            local high, low = i <= 3 and .88 or .72, i <= 3 and .18 or .28
+            cell:SetColorTexture(value >= 4 and high or low,
+                value % 4 >= 2 and high or low, value % 2 == 1 and high or low, 1)
+        end
+        cell:Show()
     end
     bar.strip:Show()
 end
